@@ -1,5 +1,11 @@
 // import style from "@/pages/DataLogs/components/QueryResult/Content/RawLog/ClickMenu/index.less";
 import { QUERY_PATH } from "@/config/config";
+import useTraceConfig from "@/pages/DataLogs/components/QueryResult/Content/RawLog/RawLogList/LogItem/LogItemOperation/TraceLog/useTraceConfig";
+import {
+  buildTraceUrl,
+  isTraceField,
+  isValidTraceId,
+} from "@/pages/DataLogs/components/QueryResult/Content/RawLog/RawLogList/LogItem/LogItemOperation/TraceLog/utils";
 import { Dropdown, message } from "antd";
 import copy from "copy-to-clipboard";
 import { ReactNode, useMemo } from "react";
@@ -18,12 +24,19 @@ const ClickMenu = (props: ClickMenuProps) => {
   const {
     content,
     children,
+    field,
     handleAddCondition,
     handleOutCondition,
     isHidden,
   } = props;
 
   const { currentLogLibrary } = useModel("dataLogs");
+  const traceConfig = useTraceConfig();
+  // trace detail url in SkyWalking when this field holds a real trace id
+  const traceUrl =
+    isTraceField(field, traceConfig) && isValidTraceId(content, traceConfig)
+      ? buildTraceUrl(traceConfig.skywalkingUrl, String(content).trim())
+      : "";
 
   const handleCopyLog = () => {
     copy(content.toString());
@@ -60,7 +73,17 @@ const ClickMenu = (props: ClickMenuProps) => {
         label: i18n.formatMessage({ id: "log.ClickMenu.viewLink" }),
       });
     }
-    if (!isHidden || currentLogLibrary?.relTraceTableId) {
+    if (traceUrl) {
+      arr.push({
+        key: "skywalking",
+        label: (
+          <a href={traceUrl} target="_blank" rel="noopener noreferrer">
+            {i18n.formatMessage({ id: "log.trace.openSkywalking" })}
+          </a>
+        ),
+      });
+    }
+    if (!isHidden || currentLogLibrary?.relTraceTableId || traceUrl) {
       arr.push({
         type: "divider",
       });
@@ -72,7 +95,13 @@ const ClickMenu = (props: ClickMenuProps) => {
     });
 
     return arr;
-  }, [isHidden, handleAddCondition, handleOutCondition, handleCopyLog]);
+  }, [
+    isHidden,
+    handleAddCondition,
+    handleOutCondition,
+    handleCopyLog,
+    traceUrl,
+  ]);
 
   return (
     <Dropdown

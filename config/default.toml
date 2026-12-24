@@ -97,32 +97,18 @@ rootTokenKey = "X-CLICKVISUAL-TOKEN"
 rootTokenValue = "xxx"
 
 [[auth.tps]]
-typ = "github"
+typ = "generic_oauth"
+name = "keycloak"
 enable = true
+allowSignUp = true
 clientId = ""
 clientSecret = ""
-allowSignUp = true
-scopes = ["user:email", "read:org"]
-authUrl = "https://github.com/login/oauth/authorize"
-tokenUrl = "https://github.com/login/oauth/access_token"
-apiUrl = "https://api.github.com/user"
-allowedDomains = []
-teamIds = []
-allowedOrganizations = []
-
-[[auth.tps]]
-typ = "gitlab"
-enable = true
-clientId = ""
-clientSecret = ""
-allowSignUp = true
-scopes = ["api"]
-authUrl = "https://gitlab.com/oauth/authorize"
-tokenUrl = "https://gitlab.com/oauth/token"
-apiUrl = "https://gitlab.com/api/v4"
-allowedDomains = []
-teamIds = []
-allowedOrganizations = []
+scopes = ["openid", "profile", "email"]
+authUrl = "https://keycloak.example.com/realms/SSO/protocol/openid-connect/auth"
+tokenUrl = "https://keycloak.example.com/realms/SSO/protocol/openid-connect/token"
+apiUrl = "https://keycloak.example.com/realms/SSO/protocol/openid-connect/userinfo"
+emailAttributeName = "email"
+emailAttributePath = "email"
 
 [prom2click]
 enable = true
@@ -133,3 +119,12 @@ port = 9222
 clickhouseDSN = "tcp://127.0.0.1:9000"
 clickhouseDB = "metrics"
 clickhouseTable = "samples"
+
+[trace]
+# 日志与链路系统联动。skywalkingUrl 为链路详情地址模板，{traceId} 会被替换为日志里的 trace id；
+# 留空则不显示"在 SkyWalking 中查看"。只接受 http/https 地址。
+skywalkingUrl = ""
+# 承载 trace id 的日志字段，按优先级排列（不配置时默认如下）
+# fields = ["trace_id", "traceId", "traceid", "tid", "TID"]
+# 不代表真实链路的占位值（不配置时默认如下）
+# ignoreValues = ["N/A", "Ignored_Trace"]

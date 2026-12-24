@@ -1,5 +1,5 @@
 export default [
-  { path: "/", redirect: "/" },
+  { path: "/", redirect: "/query" },
   {
     name: "themeLayout",
     path: "/",

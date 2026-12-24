@@ -1,0 +1,29 @@
+.traceId {
+  font-size: 12px;
+  font-family: Menlo, Consolas, "Courier New", monospace;
+}
+
+.services {
+  padding: 6px 16px 10px;
+  border-bottom: 1px solid #f0f0f0;
+
+  :global(.ant-tag) {
+    margin-bottom: 4px;
+  }
+}
+
+.service {
+  flex: 0 0 170px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+
+  :global(.ant-tag) {
+    max-width: 160px;
+    overflow: hidden;
+    font-size: 11px;
+    line-height: 18px;
+    text-overflow: ellipsis;
+    vertical-align: top;
+  }
+}

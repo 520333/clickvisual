@@ -4,10 +4,13 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
 	"os"
+	"strings"
 
 	"github.com/gin-contrib/sessions"
 	"github.com/gotomicro/cetus/pkg/kauth"
@@ -192,13 +195,18 @@ func Oauth(c *core.Context) {
 		return
 	}
 
-	// TODO 存储用户数据
+	oauthId := resolveOauthId(userInfo, token)
+	if oauthId == "" {
+		c.JSONE(11, "oauth user has no unique identifier", nil)
+		return
+	}
+
 	mysqlUser := &db.User{
 		Username:   userInfo.Name + "_" + name,
-		Nickname:   userInfo.Login + "_" + name,
+		Nickname:   userInfo.Name,
 		Email:      userInfo.Email,
 		Oauth:      "oauth_" + name,
-		OauthId:    userInfo.Id,
+		OauthId:    oauthId,
 		OauthToken: db.OAuthToken{Token: token},
 	}
 	// create or update oauth user
@@ -213,7 +221,7 @@ func Oauth(c *core.Context) {
 	session.Set("user", mysqlUser)
 	_ = session.Save()
 	toURULCookie, err := c.Cookie("redirect_chui_auth_to")
-	toURL := appSubURL + "/"
+	toURL := appSubURL + "/query?ui=v1"
 	if err != nil {
 		c.Redirect(http.StatusFound, toURL)
 		return
@@ -224,4 +232,38 @@ func Oauth(c *core.Context) {
 		return
 	}
 	c.Redirect(http.StatusFound, toURL)
+}
+
+// resolveOauthId returns a stable unique identifier for the oauth user.
+// generic_oauth providers (e.g. Keycloak) leave userInfo.Id empty, which made every
+// user match the same db record, so fall back to the OIDC "sub" claim, then email.
+func resolveOauthId(userInfo *kauth.BasicUserInfo, token *oauth2.Token) string {
+	if userInfo.Id != "" {
+		return userInfo.Id
+	}
+	if sub := idTokenSubject(token); sub != "" {
+		return sub
+	}
+	return userInfo.Email
+}
+
+// idTokenSubject reads the "sub" claim from the id_token returned by the token endpoint.
+// The token comes straight from the provider over the back channel, so the signature is not re-verified.
+func idTokenSubject(token *oauth2.Token) string {
+	raw, _ := token.Extra("id_token").(string)
+	parts := strings.Split(raw, ".")
+	if len(parts) != 3 {
+		return ""
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return ""
+	}
+	var claims struct {
+		Sub string `json:"sub"`
+	}
+	if err = json.Unmarshal(payload, &claims); err != nil {
+		return ""
+	}
+	return claims.Sub
 }

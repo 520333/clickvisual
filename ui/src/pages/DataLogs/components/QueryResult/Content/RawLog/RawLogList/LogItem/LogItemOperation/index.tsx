@@ -1,8 +1,10 @@
 import logItemStyles from "@/pages/DataLogs/components/QueryResult/Content/RawLog/RawLogList/LogItem/index.less";
-import { Space } from "antd";
+import ContextLog from "@/pages/DataLogs/components/QueryResult/Content/RawLog/RawLogList/LogItem/LogItemOperation/ContextLog";
 import CopyLog from "@/pages/DataLogs/components/QueryResult/Content/RawLog/RawLogList/LogItem/LogItemOperation/CopyLog";
-import MoreLog from "@/pages/DataLogs/components/QueryResult/Content/RawLog/RawLogList/LogItem/LogItemOperation/MoreLog";
 import CopyRawLog from "@/pages/DataLogs/components/QueryResult/Content/RawLog/RawLogList/LogItem/LogItemOperation/CopyRawLog";
+import MoreLog from "@/pages/DataLogs/components/QueryResult/Content/RawLog/RawLogList/LogItem/LogItemOperation/MoreLog";
+import TraceLog from "@/pages/DataLogs/components/QueryResult/Content/RawLog/RawLogList/LogItem/LogItemOperation/TraceLog";
+import { Space } from "antd";
 
 interface LogItemOperationProps {
   log: any;
@@ -14,6 +16,8 @@ const LogItemOperation = ({ log }: LogItemOperationProps) => {
         <CopyLog log={log} />
         <MoreLog log={log} />
         <CopyRawLog log={log} />
+        <ContextLog log={log} />
+        <TraceLog log={log} />
       </Space>
     </div>
   );

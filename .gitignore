@@ -50,6 +50,7 @@ package-lock.json
 api/docs/index.html
 
 /data/helm/clickvisual/default.toml
+/config/local.toml
 /data/helm/clickvisual/resource.yaml
 
 ### ci tools

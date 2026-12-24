@@ -1,0 +1,84 @@
+.toolbar {
+  flex: 0 0 auto;
+  padding: 10px 16px;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  font-size: 12px;
+}
+
+.edge {
+  padding: 10px 16px;
+  color: rgba(0, 0, 0, 0.45);
+  text-align: center;
+}
+
+.row {
+  display: flex;
+  align-items: flex-start;
+  padding: 4px 16px;
+  font-family: Menlo, Consolas, "Courier New", monospace;
+  line-height: 20px;
+  border-bottom: 1px solid #fafafa;
+
+  &:hover {
+    background: #fafafa;
+  }
+
+  .time {
+    flex: 0 0 180px;
+    color: rgba(0, 0, 0, 0.65);
+    white-space: nowrap;
+  }
+
+  .level {
+    flex: 0 0 70px;
+
+    :global(.ant-tag) {
+      margin-right: 0;
+      font-size: 11px;
+      line-height: 18px;
+    }
+  }
+
+  .content {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .message {
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+
+  .stack {
+    margin: 2px 0 0;
+    padding: 4px 8px;
+    color: #a8071a;
+    font-size: 11px;
+    white-space: pre-wrap;
+    word-break: break-all;
+    background: #fff1f0;
+    border-radius: 2px;
+  }
+}
+
+.anchor {
+  padding-left: 13px;
+  background: #fff7e6;
+  border-left: 3px solid #fa8c16;
+
+  &:hover {
+    background: #fff7e6;
+  }
+}
+
+.anchorTag {
+  margin-right: 6px;
+  font-size: 11px;
+  line-height: 18px;
+}

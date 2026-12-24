@@ -10,6 +10,40 @@ export interface QueryLogsProps {
   filters?: string[];
 }
 
+export interface LogsContextParams {
+  // the _time_nanosecond_ (preferred) or _time_second_ value of the anchor log
+  anchor: string;
+  // optional scope, e.g. hostname = 'pod-xxx'
+  field?: string;
+  value?: string;
+  before?: number;
+  after?: number;
+  // one-side time window in seconds
+  window?: number;
+}
+
+export interface LogsContextResponse {
+  // logs at or before the anchor time (the anchor itself included), ascending
+  before: any[];
+  // logs after the anchor time, ascending
+  after: any[];
+  field: string;
+  value: string;
+  window: number;
+  beforeSql: string;
+  afterSql: string;
+  cost: number;
+}
+
+export interface TraceConfigResponse {
+  // trace detail url template with a {traceId} placeholder; empty when not configured
+  skywalkingUrl: string;
+  // log fields that carry the trace id, in priority order
+  fields: string[];
+  // placeholder values that are not real traces
+  ignoreValues: string[];
+}
+
 export interface GetTableIdRequest {
   instance: string;
   database: string;
@@ -277,6 +311,29 @@ export default {
       process.env.PUBLIC_PATH + `api/v1/tables/${tableId}/charts`,
       {
         cancelToken,
+        method: "GET",
+        params,
+        skipErrorHandler: true,
+      }
+    );
+  },
+
+  // 日志与链路系统（SkyWalking）联动的配置
+  async getTraceConfig() {
+    return request<API.Res<TraceConfigResponse>>(
+      process.env.PUBLIC_PATH + `api/v1/trace/config`,
+      {
+        method: "GET",
+        skipErrorHandler: true,
+      }
+    );
+  },
+
+  // Get the logs before / after a specific log (log context)
+  async getLogsContext(tableId: number, params: LogsContextParams) {
+    return request<API.Res<LogsContextResponse>>(
+      process.env.PUBLIC_PATH + `api/v1/tables/${tableId}/logs/context`,
+      {
         method: "GET",
         params,
         skipErrorHandler: true,

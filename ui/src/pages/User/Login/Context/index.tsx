@@ -77,12 +77,25 @@ const LoginContext = () => {
           <Button
             loading={loginByPassword.loading}
             className={loginContextStyles.formBtn}
-            type={"primary"}
+            type={"default"}
             htmlType={"submit"}
           >
             {i18n.formatMessage({
               id: "login.button",
             })}
+          </Button>
+          {/* 新增的 SSO 登录按钮 */}
+          <Button
+            type={"primary"}
+            style={{ width: "100%", marginTop: "12px" }}
+            onClick={() => {
+              window.open(
+                (process.env.PUBLIC_PATH || "/") + "api/admin/login/generic_oauth",
+                "_self"
+              );
+            }}
+          >
+            SSO 登录
           </Button>
         </Form.Item>
       </Form>

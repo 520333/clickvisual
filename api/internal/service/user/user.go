@@ -31,12 +31,24 @@ func NewUser() *user {
 
 // CreateOrUpdateOauthUser 根据oauth获取用户
 func (u *user) CreateOrUpdateOauthUser(info *db.User) (err error) {
+	// an empty oauth_id would match every user of the same provider and overwrite one shared record
+	if info.OauthId == "" {
+		return errors.New("oauth id is empty")
+	}
 	var obj db.User
 	err = invoker.Db.Where("oauth = ? and oauth_id = ?", info.Oauth, info.OauthId).First(&obj).Error
 	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
 		// system error
 		elog.Error("CreateOrUpdateOauthUser", elog.String("step", "Select"), elog.String("error", err.Error()))
 		return
+	}
+	if obj.ID == 0 && info.Email != "" {
+		// legacy record written while oauth_id was empty: claim it only when the email matches
+		err = invoker.Db.Where("oauth = ? and oauth_id = '' and email = ?", info.Oauth, info.Email).First(&obj).Error
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			elog.Error("CreateOrUpdateOauthUser", elog.String("step", "SelectLegacy"), elog.String("error", err.Error()))
+			return
+		}
 	}
 	// not found
 	if obj.ID == 0 {

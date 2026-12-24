@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"fmt"
 	"reflect"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -739,51 +738,11 @@ func (c *ClickHouseX) GetLogs(param view.ReqQuery, tid int) (res view.RespQuery,
 	// try again
 	res.Query = defaultSQL
 	res.Where = strings.TrimSuffix(strings.TrimPrefix(originalWhere, "AND ("), ")")
-	for k := range res.Logs {
-		if param.TimeField != db.TimeFieldSecond {
-			if param.TimeFieldType == db.TimeFieldTypeTsMs {
-				if _, ok := res.Logs[k][db.TimeFieldSecond]; !ok {
-					res.Logs[k][db.TimeFieldSecond] = res.Logs[k][param.TimeField].(int64) / 1000
-					res.Logs[k][db.TimeFieldNanoseconds] = res.Logs[k][param.TimeField].(int64)
-				}
-			} else if param.TimeFieldType == db.TimeFieldTypeDT3 ||
-				param.TimeFieldType == db.TimeFieldTypeDT6 ||
-				param.TimeFieldType == db.TimeFieldTypeDT9 {
-				res.Logs[k][db.TimeFieldNanoseconds] = res.Logs[k][param.TimeField]
-			} else {
-				res.Logs[k][db.TimeFieldSecond] = res.Logs[k][param.TimeField]
-			}
-		} else {
-			// If Kafka's key is empty, it will not be displayed on the interface
-			if val, ok := res.Logs[k]["_key"]; ok && val == "" {
-				delete(res.Logs[k], "_key")
-			}
-		}
-	}
+	fillLogTimeFields(param, res.Logs)
 	factory.RemoveEmptyValues(res.Logs)
 	res.Limited = param.PageSize
-	// Read the index data
-	conds := egorm.Conds{}
-	conds["tid"] = tid
-	res.Keys, _ = db.IndexList(conds)
-	// keys sort by the first letter
-	sort.Slice(res.Keys, func(i, j int) bool {
-		return res.Keys[i].Field < res.Keys[j].Field
-	})
-	// hash keys
-	hashKeys := make([]string, 0)
-	for _, k := range res.Keys {
-		if hashKey, ok := k.GetHashFieldName(); ok {
-			hashKeys = append(hashKeys, hashKey)
-		}
-	}
-	if len(hashKeys) > 0 {
-		for k := range res.Logs {
-			for _, hashKey := range hashKeys {
-				delete(res.Logs[k], hashKey)
-			}
-		}
-	}
+	res.Keys = sortedIndexList(tid)
+	removeHashFields(res.Keys, res.Logs)
 	res.HiddenFields = econf.GetStringSlice("app.hiddenFields")
 	res.DefaultFields = econf.GetStringSlice("app.defaultFields")
 	for _, k := range res.Keys {
