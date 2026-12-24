@@ -352,6 +352,11 @@ func TableDelete(c *core.Context) {
 	c.JSONOK("delete succeeded. Note that Kafka may be backlogged.")
 }
 
+// recordQueryFail writes an audit event for a log query that did not succeed
+func recordQueryFail(c *core.Context, param interface{}, reason string) {
+	event.Event.InquiryCMDB(c.User(), db.OpnTablesLogsQueryFail, map[string]interface{}{"param": param, "error": reason})
+}
+
 // TableLogs
 // @Tags         LOGSTORE
 // @Summary	 	 日志搜索
@@ -391,25 +396,31 @@ func TableLogs(c *core.Context) {
 		DomainType:  pmsplugin.PrefixTable,
 		DomainId:    strconv.Itoa(tableInfo.ID),
 	}); err != nil {
+		recordQueryFail(c, param, err.Error())
 		c.JSONE(1, "permission verification failed", err)
 		return
 	}
 	op, err := service.InstanceManager.Load(tableInfo.Database.Iid)
 	if err != nil {
+		// the raw error may contain the DSN
+		recordQueryFail(c, param, "datasource connection failed")
 		c.JSONE(core.CodeErr, "clickhouse i/o timeout", err)
 		return
 	}
 	firstTry, err := op.Prepare(param, &tableInfo, false)
 	if err != nil {
+		recordQueryFail(c, param, err.Error())
 		c.JSONE(core.CodeErr, "param prepare failed", err)
 		return
 	}
 	if firstTry.Query == "" {
+		recordQueryFail(c, param, "empty query")
 		c.JSONE(core.CodeErr, "Query parameter error. Refer to the ClickHouse WHERE syntax. https://clickhouse.com/docs/zh/sql-reference/statements/select/where/", nil)
 		return
 	}
 	res, err := op.GetLogs(firstTry, tableInfo.ID)
 	if err != nil {
+		recordQueryFail(c, param, err.Error())
 		c.JSONE(core.CodeErr, err.Error(), err)
 		return
 	}
@@ -428,6 +439,7 @@ func TableLogs(c *core.Context) {
 	if param.IsQueryCount == 1 {
 		res.Count, err = op.Count(firstTry)
 		if err != nil {
+			recordQueryFail(c, param, err.Error())
 			c.JSONE(core.CodeErr, err.Error(), err)
 			return
 		}
@@ -459,16 +471,20 @@ func QueryComplete(c *core.Context) {
 		SubResource: pmsplugin.Log,
 		Acts:        []string{pmsplugin.ActView},
 	}); err != nil {
+		recordQueryFail(c, param, err.Error())
 		c.JSONE(1, "", err)
 		return
 	}
 	op, err := service.InstanceManager.Load(iid)
 	if err != nil {
+		// the raw error may contain the DSN
+		recordQueryFail(c, param, "datasource connection failed")
 		c.JSONE(core.CodeErr, "", err)
 		return
 	}
 	res, err := op.DoSQL(param.Query)
 	if err != nil {
+		recordQueryFail(c, param, err.Error())
 		c.JSONE(core.CodeErr, err.Error(), err)
 		return
 	}

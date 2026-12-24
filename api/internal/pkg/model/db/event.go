@@ -38,6 +38,7 @@ const (
 	OpnTablesUpdate         = "opn_tables_update"
 	OpnTablesIndexUpdate    = "opn_tables_index_update"
 	OpnTablesLogsQuery      = "opn_tables_logs_query"
+	OpnTablesLogsQueryFail  = "opn_tables_logs_query_fail"
 	OpnDatabasesDelete      = "opn_databases_delete"
 	OpnDatabasesCreate      = "opn_databases_create"
 	OpnDatabasesUpdate      = "opn_databases_update"
@@ -95,6 +96,9 @@ const (
 	OpnUserPasswordReset = "opn_base_user_password_reset"
 	OpnUserUpdate        = "opn_base_user_update"
 	OpnUserPwdChange     = "user_pwd_change"
+	OpnUserLogin         = "user_login"
+	OpnUserLoginSSO      = "user_login_sso"
+	OpnUserLogout        = "user_logout"
 )
 
 var OperationMap = map[string]string{
@@ -104,6 +108,7 @@ var OperationMap = map[string]string{
 	OpnTableCreateSelfBuilt: "an existing data table is connected",
 	OpnTablesIndexUpdate:    "table analysis field updates",
 	OpnTablesLogsQuery:      "log query",
+	OpnTablesLogsQueryFail:  "log query failed",
 	OpnDatabasesDelete:      "database delete",
 	OpnDatabasesCreate:      "database create",
 	OpnDatabasesUpdate:      "database update",
@@ -163,6 +168,9 @@ var OperationMap = map[string]string{
 	OpnUserPasswordReset: "user password reset",
 	OpnUserPwdChange:     "change the password",
 	OpnUserUpdate:        "user update",
+	OpnUserLogin:         "password login",
+	OpnUserLoginSSO:      "SSO login",
+	OpnUserLogout:        "logout",
 }
 
 const (
@@ -192,6 +200,7 @@ var (
 			OpnTablesUpdate,
 			OpnTablesIndexUpdate,
 			OpnTablesLogsQuery,
+			OpnTablesLogsQueryFail,
 			OpnDatabasesDelete,
 			OpnDatabasesCreate,
 			OpnDatabasesUpdate,
@@ -221,7 +230,7 @@ var (
 			OpnConfigsUpdate,
 			OpnConfigsPublish,
 		},
-		SourceUserMgtCenter: {OpnUserPwdChange, OpnUserCreate, OpnUserDelete, OpnUserPasswordReset, OpnUserUpdate},
+		SourceUserMgtCenter: {OpnUserPwdChange, OpnUserCreate, OpnUserDelete, OpnUserPasswordReset, OpnUserUpdate, OpnUserLogin, OpnUserLoginSSO, OpnUserLogout},
 		SourceSystemSetting: {OpnMigration},
 		SourceBigDataMgtCenter: {
 			OpnBigDataNodeCreate,

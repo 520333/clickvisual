@@ -21,7 +21,8 @@ func NewUser() *user {
 
 	// 三方鉴权初始化
 	_ = econf.UnmarshalKey("auth.tps", &oauthInfos)
-	elog.Info("AuthInit", elog.Any("step", "UnmarshalKey"), elog.Any("oauthInfos", oauthInfos))
+	// never log oauthInfos itself, it carries the client secret
+	elog.Info("AuthInit", elog.Any("step", "UnmarshalKey"), elog.Int("oauthCount", len(oauthInfos)))
 	appURL, appSubURL, _ := kauth.ParseAppAndSubURL(econf.GetString("app.rootURL"))
 	baseURL := econf.GetString("app.baseURL")
 	elog.Info("AuthInit", elog.Any("step", "ParseAppAndSubURL"), elog.Any("appURL", appURL), elog.Any("appSubURL", appSubURL))

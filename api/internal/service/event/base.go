@@ -3,6 +3,8 @@ package event
 import (
 	"fmt"
 
+	"github.com/gotomicro/ego/core/elog"
+
 	"github.com/clickvisual/clickvisual/api/internal/invoker"
 	db2 "github.com/clickvisual/clickvisual/api/internal/pkg/model/db"
 	view2 "github.com/clickvisual/clickvisual/api/internal/pkg/model/view"
@@ -29,6 +31,7 @@ func (a *event) PutEvent(event db2.Event) {
 	select {
 	case a.eventChan <- event:
 	default:
+		elog.Error("event dropped, queue is full", elog.String("operation", event.Operation), elog.Int64("uid", event.UID))
 	}
 }
 
@@ -37,7 +40,7 @@ func (a *event) ConsumeEvent() {
 	for value := range a.eventChan {
 		err = a.insert(value)
 		if err != nil {
-			continue
+			elog.Error("event insert failed", elog.String("operation", value.Operation), elog.Int64("uid", value.UID), elog.String("error", err.Error()))
 		}
 	}
 }

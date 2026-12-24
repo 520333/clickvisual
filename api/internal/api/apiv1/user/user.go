@@ -119,7 +119,9 @@ func Login(c *core.Context) {
 	}
 	session := sessions.Default(c.Context)
 	session.Set("user", user)
-	_ = session.Save()
+	if err = session.Save(); err == nil {
+		event.Event.UserCMDB(&core.User{Uid: int64(user.ID), Username: user.Username}, db.OpnUserLogin, nil)
+	}
 	c.JSONOK("")
 }
 
@@ -144,6 +146,7 @@ func Logout(c *core.Context) {
 		c.JSONE(1, "logout fail", err.Error())
 		return
 	}
+	event.Event.UserCMDB(c.User(), db.OpnUserLogout, nil)
 	c.JSONOK("succ")
 }
 

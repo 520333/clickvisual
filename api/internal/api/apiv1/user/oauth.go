@@ -21,6 +21,7 @@ import (
 
 	"github.com/clickvisual/clickvisual/api/internal/pkg/component/core"
 	"github.com/clickvisual/clickvisual/api/internal/pkg/model/db"
+	"github.com/clickvisual/clickvisual/api/internal/service/event"
 	"github.com/clickvisual/clickvisual/api/internal/service/user"
 )
 
@@ -218,7 +219,9 @@ func Oauth(c *core.Context) {
 
 	session := sessions.Default(c.Context)
 	session.Set("user", mysqlUser)
-	_ = session.Save()
+	if err = session.Save(); err == nil {
+		event.Event.UserCMDB(&core.User{Uid: int64(mysqlUser.ID), Username: mysqlUser.Username}, db.OpnUserLoginSSO, map[string]interface{}{"provider": name})
+	}
 	toURULCookie, err := c.Cookie("redirect_chui_auth_to")
 	toURL := appSubURL + "/query?ui=v1"
 	if err != nil {
