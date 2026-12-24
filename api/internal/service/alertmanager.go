@@ -19,6 +19,19 @@ import (
 	"github.com/clickvisual/clickvisual/api/internal/service/inquiry/factory"
 )
 
+// AlarmAnalysis is a firing alarm whose notification has been sent
+type AlarmAnalysis struct {
+	Alarm   db.Alarm
+	Filter  db.AlarmFilter
+	Table   db.BaseTable
+	Log     string // JSON of the newest matching log, empty when there is none
+	FiredAt time.Time
+}
+
+// AlarmAnalyzer looks for the likely cause of an alarm. It must return at once.
+// It is set by the package with the query tools, which this package can not import.
+var AlarmAnalyzer func(AlarmAnalysis)
+
 // HandlerAlertManager Processing Alarms
 func (i *alert) HandlerAlertManager(alarmUUID string, filterIdStr string, notification db.Notification) (err error) {
 	log := elog.With(l.A("alarmUUID", alarmUUID), l.A("filterIdStr", filterIdStr), l.A("notification", notification), elog.FieldMethod("HandlerAlertManager"))
@@ -107,7 +120,12 @@ func (i *alert) HandlerAlertManager(alarmUUID string, filterIdStr string, notifi
 		return fmt.Errorf("BuildAlarmMsgWithAt %s, error: %w", alarmUUID, err)
 	}
 
-	if err = pusher.Execute(alarm.ChannelIds, pushMsg, pushMsgWithAt); err != nil {
+	err = pusher.Execute(alarm.ChannelIds, pushMsg, pushMsgWithAt)
+	// one broken channel should not keep the others from getting the analysis
+	if AlarmAnalyzer != nil && notificationStatus == db.AlarmStatusFiring {
+		AlarmAnalyzer(AlarmAnalysis{Alarm: alarm, Filter: *filter, Table: tableInfo, Log: partialLog, FiredAt: time.Now()})
+	}
+	if err != nil {
 		_ = db.AlarmHistoryUpdate(invoker.Db, alarmHistory.ID, map[string]interface{}{"is_pushed": db.PushedStatusFail})
 		return fmt.Errorf("execute %s, error: %w", alarmUUID, err)
 	}

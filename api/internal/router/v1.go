@@ -14,6 +14,7 @@ import (
 	"github.com/clickvisual/clickvisual/api/internal/api/apiv1/permission"
 	"github.com/clickvisual/clickvisual/api/internal/api/apiv1/setting"
 	"github.com/clickvisual/clickvisual/api/internal/api/apiv1/user"
+	queryv2 "github.com/clickvisual/clickvisual/api/internal/api/apiv2/query"
 	storagev2 "github.com/clickvisual/clickvisual/api/internal/api/apiv2/storage"
 	"github.com/clickvisual/clickvisual/api/internal/pkg/component/core"
 	"github.com/clickvisual/clickvisual/api/internal/router/middlewares"
@@ -86,7 +87,7 @@ func v1(r *gin.RouterGroup) {
 	r.GET("/tables/:id/logs", core.Handle(base.TableLogs))
 	r.POST("/tables/:id/logs/export", core.Handle(base.TableLogsExport))
 	r.GET("/tables/:id/logs/context", core.Handle(base.TableLogsContext))
-	r.POST("/tables/:id/ai-analyze", core.Handle(base.AIAnalyze))
+	r.POST("/tables/:id/ai-analyze", core.Handle(queryv2.AIAnalyze))
 	r.GET("/tables/:id/trace", core.Handle(base.TraceDetail))
 	r.GET("/trace/config", core.Handle(base.TraceConfig))
 	r.DELETE("/tables/:id", core.Handle(base.TableDelete))

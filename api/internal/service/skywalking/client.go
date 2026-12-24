@@ -29,16 +29,18 @@ const (
 // debug has to be sent explicitly: the resolver takes a primitive boolean.
 const queryTrace = `query queryTrace($traceId: ID!, $duration: Duration) {
   trace: queryTrace(traceId: $traceId, duration: $duration, debug: false) {
-    spans {
-      traceId segmentId spanId parentSpanId
-      refs { traceId parentSegmentId parentSpanId type }
-      serviceCode serviceInstanceName startTime endTime endpointName
-      type peer component isError layer
+    spans {` + spanFields + `
       tags { key value }
       logs { time data { key value } }
     }
   }
 }`
+
+const spanFields = `
+      traceId segmentId spanId parentSpanId
+      refs { traceId parentSegmentId parentSpanId type }
+      serviceCode serviceInstanceName startTime endTime endpointName
+      type peer component isError layer`
 
 type Config struct {
 	OapURL   string
@@ -69,27 +71,41 @@ var httpClient = &http.Client{Timeout: requestTimeout}
 // QueryTrace returns every span of the trace, an unknown trace gives an empty list.
 // at is a moment close to the trace, normally the time of the log it was opened from.
 func QueryTrace(ctx context.Context, conf Config, traceID string, at time.Time) ([]view.TraceSpan, error) {
-	endpoint := conf.endpoint()
-	if endpoint == "" {
-		return nil, errors.New("skywalking oap address is not configured")
+	var res struct {
+		Trace *struct {
+			Spans []view.TraceSpan `json:"spans"`
+		} `json:"trace"`
 	}
-	body, err := json.Marshal(map[string]interface{}{
-		"query": queryTrace,
-		"variables": map[string]interface{}{
-			"traceId": traceID,
-			"duration": map[string]string{
-				"start": at.Add(-searchWindow).Format(durationLayout),
-				"end":   at.Add(searchWindow).Format(durationLayout),
-				"step":  "MINUTE",
-			},
-		},
-	})
+	err := query(ctx, conf, queryTrace, map[string]interface{}{
+		"traceId":  traceID,
+		"duration": minuteDuration(at.Add(-searchWindow), at.Add(searchWindow)),
+	}, &res)
 	if err != nil {
 		return nil, err
+	}
+	if res.Trace == nil || res.Trace.Spans == nil {
+		return []view.TraceSpan{}, nil
+	}
+	return res.Trace.Spans, nil
+}
+
+func minuteDuration(start, end time.Time) map[string]string {
+	return map[string]string{"start": start.Format(durationLayout), "end": end.Format(durationLayout), "step": "MINUTE"}
+}
+
+// query sends one GraphQL request and decodes its data into out
+func query(ctx context.Context, conf Config, text string, variables map[string]interface{}, out interface{}) error {
+	endpoint := conf.endpoint()
+	if endpoint == "" {
+		return errors.New("skywalking oap address is not configured")
+	}
+	body, err := json.Marshal(map[string]interface{}{"query": text, "variables": variables})
+	if err != nil {
+		return err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
-		return nil, err
+		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if conf.Username != "" {
@@ -97,37 +113,36 @@ func QueryTrace(ctx context.Context, conf Config, traceID string, at time.Time) 
 	}
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("skywalking oap returned status %d", resp.StatusCode)
+		return fmt.Errorf("skywalking oap returned status %d", resp.StatusCode)
 	}
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseSize+1))
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if len(raw) > maxResponseSize {
-		return nil, errors.New("trace is too large")
+		return errors.New("the skywalking response is too large")
 	}
 	var res struct {
-		Data struct {
-			Trace *struct {
-				Spans []view.TraceSpan `json:"spans"`
-			} `json:"trace"`
-		} `json:"data"`
+		Data   json.RawMessage `json:"data"`
 		Errors []struct {
 			Message string `json:"message"`
 		} `json:"errors"`
 	}
 	if err = json.Unmarshal(raw, &res); err != nil {
-		return nil, fmt.Errorf("unexpected skywalking response: %w", err)
+		return fmt.Errorf("unexpected skywalking response: %w", err)
 	}
 	if len(res.Errors) > 0 {
-		return nil, fmt.Errorf("skywalking query failed: %s", res.Errors[0].Message)
+		return fmt.Errorf("skywalking query failed: %s", res.Errors[0].Message)
 	}
-	if res.Data.Trace == nil || res.Data.Trace.Spans == nil {
-		return []view.TraceSpan{}, nil
+	if len(res.Data) == 0 {
+		return errors.New("the skywalking response has no data")
 	}
-	return res.Data.Trace.Spans, nil
+	if err = json.Unmarshal(res.Data, out); err != nil {
+		return fmt.Errorf("unexpected skywalking response: %w", err)
+	}
+	return nil
 }

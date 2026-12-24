@@ -19,7 +19,6 @@ import (
 	"github.com/clickvisual/clickvisual/api/internal/service/inquiry/clickhouse"
 	"github.com/clickvisual/clickvisual/api/internal/service/mcp"
 	"github.com/clickvisual/clickvisual/api/internal/service/querycompile"
-	"github.com/clickvisual/clickvisual/api/internal/service/querytoken"
 	"github.com/clickvisual/clickvisual/api/internal/service/skywalking"
 )
 
@@ -84,7 +83,7 @@ var mcpReadOnly = mcpObject{"readOnlyHint": true, "openWorldHint": false}
 var mcpTools = []mcp.Tool{
 	{
 		Name: "list_log_libraries", Title: "日志库列表",
-		Description: "列出当前令牌可以查询的日志库。传 library_id 时返回该日志库的字段名和类型。同时返回服务器当前时间。",
+		Description: "列出可以查询的日志库。传 library_id 时返回该日志库的字段名和类型。同时返回服务器当前时间。",
 		InputSchema: mcpSchema(nil, mcpObject{"library_id": mcpProperty("integer", "日志库 id，不传则只列出日志库")}),
 		Annotations: mcpReadOnly,
 	},
@@ -203,7 +202,7 @@ var loadMCPDatasource = func(iid int) (mcpDatasource, error) {
 	return service.InstanceManager.Load(iid)
 }
 
-// mcpLibrary is a log library the token has access to
+// mcpLibrary is a log library the caller has access to
 type mcpLibrary struct {
 	table   dbmodel.BaseTable
 	compile querycompile.CompileContext
@@ -213,8 +212,8 @@ type mcpLibrary struct {
 
 func (m *mcpCall) library(id int) (*mcpLibrary, error) {
 	m.request.Tid = id
-	denied := mcpErrorf("日志库 %d 不存在或令牌没有权限，请用 list_log_libraries 查看可用的日志库", id)
-	allowed, err := querytoken.HasTablePermission(m.tokenID, id)
+	denied := mcpErrorf("日志库 %d 不存在或没有权限，请用 list_log_libraries 查看可用的日志库", id)
+	allowed, err := m.access.Allowed(id)
 	if err != nil {
 		return nil, err
 	}
@@ -431,7 +430,7 @@ func (m *mcpCall) listLibraries(raw json.RawMessage) (interface{}, error) {
 		result["library"] = info
 		return result, nil
 	}
-	ids, err := querytoken.TableIDs(m.tokenID)
+	ids, err := m.access.TableIDs()
 	if err != nil {
 		return nil, err
 	}
@@ -481,7 +480,7 @@ func (m *mcpCall) searchLogs(raw json.RawMessage) (interface{}, error) {
 	if len(args.Fields) > 0 {
 		args.Fields = append(args.Fields, library.compile.TimeField, dbmodel.TimeFieldNanoseconds)
 	}
-	m.putRows(result, "logs", m.cleanLogs(found.Logs, args.Fields), mcpMaxResultBytes)
+	m.putRows(result, "logs", m.cleanLogs(found.Logs, args.Fields), m.maxBytes)
 	return result, nil
 }
 
@@ -526,7 +525,7 @@ func (m *mcpCall) countLogs(raw json.RawMessage) (interface{}, error) {
 		groups = append(groups, mcpObject{"value": m.clean(args.GroupBy, item.Value), "count": item.Count})
 	}
 	result["group_by"], result["total_with_value"] = args.GroupBy, stats.Total
-	m.putRows(result, "groups", groups, mcpMaxResultBytes)
+	m.putRows(result, "groups", groups, m.maxBytes)
 	return result, nil
 }
 
@@ -565,7 +564,7 @@ func (m *mcpCall) logContext(raw json.RawMessage) (interface{}, error) {
 	}
 	m.count = uint64(len(logs))
 	result := mcpObject{"time": args.Time}
-	m.putRows(result, "logs", m.cleanLogs(logs, nil), mcpMaxResultBytes)
+	m.putRows(result, "logs", m.cleanLogs(logs, nil), m.maxBytes)
 	return result, nil
 }
 
@@ -627,7 +626,7 @@ func (m *mcpCall) trace(raw json.RawMessage) (interface{}, error) {
 			logs[i], logs[j] = logs[j], logs[i]
 		}
 		result["logs_total"] = found.Count
-		m.putRows(result, "logs", logs, mcpMaxResultBytes/2)
+		m.putRows(result, "logs", logs, m.maxBytes/2)
 	}
 
 	oap := base.LoadSkywalkingConfig()
@@ -641,7 +640,7 @@ func (m *mcpCall) trace(raw json.RawMessage) (interface{}, error) {
 		}
 	} else {
 		result["spans_total"] = len(spans)
-		m.putRows(result, "spans", m.cleanSpans(spans), mcpMaxResultBytes/2)
+		m.putRows(result, "spans", m.cleanSpans(spans), m.maxBytes/2)
 	}
 	return result, nil
 }

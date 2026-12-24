@@ -11,7 +11,9 @@ const (
 	analyzeCacheTTL    = 10 * time.Minute
 	analyzeCacheSize   = 500
 	analyzeLimitWindow = 10 * time.Minute
-	analyzeLimitCount  = 10
+	analyzeLimitCount  = 20 // follow-up questions count too
+	preparedTTL        = 30 * time.Minute
+	preparedSize       = 100
 )
 
 type analyzeCacheEntry struct {
@@ -26,10 +28,39 @@ type AnalyzeGuard struct {
 	now   func() time.Time
 	cache map[string]analyzeCacheEntry
 	calls map[int][]time.Time
+
+	prepared map[string]preparedEntry
+}
+
+type preparedEntry struct {
+	value   *Prepared
+	expires time.Time
+}
+
+// GetPrepared returns the input of an earlier analysis, so that a question does not collect it again
+func (g *AnalyzeGuard) GetPrepared(key string) *Prepared {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if entry, ok := g.prepared[key]; ok && g.now().Before(entry.expires) {
+		return entry.value
+	}
+	return nil
+}
+
+func (g *AnalyzeGuard) PutPrepared(key string, value *Prepared) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	now := g.now()
+	for k, entry := range g.prepared {
+		if !now.Before(entry.expires) || len(g.prepared) >= preparedSize {
+			delete(g.prepared, k)
+		}
+	}
+	g.prepared[key] = preparedEntry{value: value, expires: now.Add(preparedTTL)}
 }
 
 func NewAnalyzeGuard() *AnalyzeGuard {
-	return &AnalyzeGuard{now: time.Now, cache: map[string]analyzeCacheEntry{}, calls: map[int][]time.Time{}}
+	return &AnalyzeGuard{now: time.Now, cache: map[string]analyzeCacheEntry{}, calls: map[int][]time.Time{}, prepared: map[string]preparedEntry{}}
 }
 
 func (g *AnalyzeGuard) Get(key string) (view.RespAIAnalyze, bool) {

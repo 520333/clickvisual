@@ -1,4 +1,5 @@
 import { TimeBaseType } from "@/services/systemSetting";
+import { readJSONLines } from "@/utils/jsonLines";
 import { request } from "@umijs/max";
 export interface QueryLogsProps {
   st: number;
@@ -37,7 +38,7 @@ export interface LogsContextResponse {
 
 export interface AIAnalyzeEvidence {
   id: string;
-  type: "log" | "span";
+  type: "log" | "span" | "metric" | "compare" | "query";
   reason: string;
   time: string;
   service: string;
@@ -64,6 +65,79 @@ export interface AILogHistory {
   groups: { field: string; items: { value: string; count: number }[] }[];
 }
 
+// a query the AI made on its own
+export interface AIStep {
+  id: string;
+  tool: string;
+  arguments: string;
+  status: "running" | "done" | "failed";
+  costMs: number;
+}
+
+// averages, null without data
+export interface AIServiceMetrics {
+  service: string;
+  instance: string;
+  endpoint: string;
+  items: {
+    name: string;
+    unit: string;
+    recent: number | null;
+    before: number | null;
+    min: number;
+    max: number;
+  }[];
+}
+
+// times are milliseconds, self leaves out the steps below
+export interface AITraceCompare {
+  service: string;
+  endpoint: string;
+  samples: number;
+  current: number;
+  normal: number;
+  steps: {
+    status: "slower" | "new" | "missing";
+    service: string;
+    type: string;
+    name: string;
+    peer: string;
+    current: number;
+    normal: number;
+    currentSelf: number;
+    normalSelf: number;
+    count: number;
+    normalCount: number;
+  }[];
+}
+
+export interface AIAnswer {
+  text: string;
+  steps: AIStep[];
+  model: string;
+}
+
+export interface AIAnalyzeRequest {
+  anchor: string;
+  message: string;
+  field: string;
+  value: string;
+  isTrace: boolean;
+  refresh?: boolean;
+  question?: string;
+  turns?: { question: string; answer: string }[];
+  queryOffset?: number;
+}
+
+export interface AIEvent {
+  type: "stage" | "step" | "ping" | "result" | "answer" | "error";
+  stage?: "collect" | "think";
+  step?: AIStep;
+  result?: AIAnalyzeResult;
+  answer?: AIAnswer;
+  message?: string;
+}
+
 export interface AIAnalyzeResult {
   conclusion: string;
   confidence: "high" | "medium" | "low";
@@ -75,6 +149,10 @@ export interface AIAnalyzeResult {
   spanCount: number;
   cached: boolean;
   history: AILogHistory | null;
+  metrics: AIServiceMetrics[] | null;
+  compare: AITraceCompare | null;
+  steps: AIStep[] | null;
+  toolsUnsupported: boolean;
 }
 
 export interface TraceKeyValue {
@@ -400,27 +478,28 @@ export default {
     );
   },
 
-  // Likely cause of an error log or a failed trace, worked out by the configured AI model
+  // Likely cause of an error log or a failed trace, worked out by the configured AI model.
+  // The server reports its progress line by line, which the normal request can not read.
   async analyzeLog(
     tableId: number,
-    data: {
-      anchor: string;
-      message: string;
-      field: string;
-      value: string;
-      isTrace: boolean;
-      refresh: boolean;
-    }
+    data: AIAnalyzeRequest,
+    onEvent: (event: AIEvent) => void,
+    signal: AbortSignal
   ) {
-    return request<API.Res<AIAnalyzeResult>>(
+    const res = await fetch(
       process.env.PUBLIC_PATH + `api/v1/tables/${tableId}/ai-analyze`,
       {
         method: "POST",
-        data,
-        timeout: 180000,
-        skipErrorHandler: true,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data),
+        signal,
       }
     );
+    if (!res.body || !res.headers.get("Content-Type")?.includes("ndjson")) {
+      const body = await res.json().catch(() => undefined);
+      throw new Error(body?.msg || `request failed (${res.status})`);
+    }
+    await readJSONLines<AIEvent>(res.body, onEvent);
   },
 
   // The spans of one trace, read from SkyWalking by the backend

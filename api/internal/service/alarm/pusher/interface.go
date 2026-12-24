@@ -221,6 +221,29 @@ func Execute(channelIds []int, pushMsg *db.PushMsg, pushMsgWithAt *db.PushMsg) e
 	})
 }
 
+// ExecuteAnalysis sends the lines of an AI analysis as a second message. Nobody is mentioned, and
+// webhook channels are left out because they are made for phone calls.
+func ExecuteAnalysis(channelIds []int, title string, lines []string) error {
+	return sendAll(channelIds, func(channelId int) error {
+		channel, err := db.AlarmChannelInfo(invoker.Db, channelId)
+		if err != nil {
+			return err
+		}
+		if channel.Typ == db.ChannelWebHook {
+			return nil
+		}
+		channelPusher, err := GetPusher(channel.Typ)
+		if err != nil {
+			return err
+		}
+		separator := "\n"
+		if channel.Typ == db.ChannelDingDing {
+			separator = "\n\n"
+		}
+		return channelPusher.Send(&channel, &db.PushMsg{Title: title, Text: separator + strings.Join(lines, separator)})
+	})
+}
+
 func sendAll(channelIds []int, send func(channelId int) error) error {
 	var errs []error
 	for _, channelId := range channelIds {

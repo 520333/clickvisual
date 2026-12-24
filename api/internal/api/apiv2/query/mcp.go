@@ -51,13 +51,31 @@ func mcpErrorf(format string, args ...interface{}) error {
 
 // mcpCall is one tool call. The tools fill in the fields needed for the audit.
 type mcpCall struct {
-	ctx     context.Context
-	tokenID int
+	ctx      context.Context
+	access   libraryAccess
+	maxBytes int
+	// agent marks a call of the built-in AI analysis, it has some more tools
+	agent   bool
 	redact  *ai.Redactor
 	table   dbmodel.BaseTable
 	request view.QueryRequestV2
 	count   uint64
 }
+
+// libraryAccess decides which log libraries a call may read
+type libraryAccess interface {
+	Allowed(tableID int) (bool, error)
+	TableIDs() ([]int, error)
+}
+
+// tokenAccess is the id of a query token
+type tokenAccess int
+
+func (a tokenAccess) Allowed(tableID int) (bool, error) {
+	return querytoken.HasTablePermission(int(a), tableID)
+}
+
+func (a tokenAccess) TableIDs() ([]int, error) { return querytoken.TableIDs(int(a)) }
 
 // MCP godoc
 // @Summary      供 AI 工具只读查询日志的 MCP 接口，使用查询令牌认证
@@ -127,7 +145,7 @@ func runMCPTool(c *core.Context, principal querytoken.Principal, name string, ar
 	startedAt := time.Now()
 	ctx, cancel := context.WithTimeout(c.Request.Context(), mcpToolTimeout)
 	defer cancel()
-	call := &mcpCall{ctx: ctx, tokenID: principal.Token.ID}
+	call := &mcpCall{ctx: ctx, access: tokenAccess(principal.Token.ID), maxBytes: mcpMaxResultBytes}
 	text, err := call.run(name, arguments)
 
 	audit := querytoken.AuditInput{
@@ -149,15 +167,20 @@ func runMCPTool(c *core.Context, principal querytoken.Principal, name string, ar
 	if err == nil {
 		return text, false
 	}
+	return mcpErrorText(ctx, name, err), true
+}
+
+// mcpErrorText is what the model gets to see of an error
+func mcpErrorText(ctx context.Context, name string, err error) string {
 	var userError mcpUserError
 	if errors.As(err, &userError) {
-		return userError.message, true
+		return userError.message
 	}
-	elog.Error("mcp tool failed", elog.String("tool", name), elog.Int("tokenId", principal.Token.ID), elog.FieldErr(err))
+	elog.Error("mcp tool failed", elog.String("tool", name), elog.FieldErr(err))
 	if ctx.Err() != nil {
-		return "查询超时，请缩小时间范围或增加过滤条件", true
+		return "查询超时，请缩小时间范围或增加过滤条件"
 	}
-	return "查询失败，详情见后端日志。可检查过滤条件与字段类型是否匹配，或缩小时间范围后重试", true
+	return "查询失败，详情见后端日志。可检查过滤条件与字段类型是否匹配，或缩小时间范围后重试"
 }
 
 func (m *mcpCall) run(name string, arguments json.RawMessage) (string, error) {
@@ -178,6 +201,11 @@ func (m *mcpCall) run(name string, arguments json.RawMessage) (string, error) {
 		result, err = m.logContext(arguments)
 	case "get_trace":
 		result, err = m.trace(arguments)
+	case agentMetricsTool.Name:
+		if !m.agent {
+			return "", mcpErrorf("未知工具 %s", name)
+		}
+		result, err = m.serviceMetrics(arguments)
 	default:
 		err = mcpErrorf("未知工具 %s", name)
 	}

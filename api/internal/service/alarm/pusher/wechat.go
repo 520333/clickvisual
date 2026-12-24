@@ -3,7 +3,6 @@ package pusher
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"strings"
 
@@ -34,18 +33,22 @@ func NewMentionMobileOption(mobileList ...string) *MentionedOption {
 // Send ...
 // oneTheLogs one of the logs, detail info
 func (d *WeChat) Send(channel *db.AlarmChannel, msg *db.PushMsg) (err error) {
-	typeStr := "markdown"
-	b1, _ := json.Marshal(nil)
-	b2, _ := json.Marshal(nil)
-	msg.Text = strings.ReplaceAll(msg.Text, "#####", "")
-	dataJsonStr := fmt.Sprintf(`{"msgtype": "%s", "%s": {"content": "%s", "mentioned_list": %s, "mentioned_mobile_list": %s}}`, typeStr, typeStr, msg.Text, string(b1), string(b2))
-	// 默认markdown 可以制作格式
-	resp, err := http.Post(
-		channel.Key,
-		"application/json",
-		bytes.NewBuffer([]byte(dataJsonStr)))
-	defer func() {
-		_ = resp.Body.Close()
-	}()
-	return
+	// 默认markdown 可以制作格式。内容里的引号、反斜杠和换行需要转义，不能直接拼接
+	data, err := json.Marshal(map[string]interface{}{
+		"msgtype": "markdown",
+		"markdown": map[string]interface{}{
+			"content":               strings.ReplaceAll(msg.Text, "#####", ""),
+			"mentioned_list":        nil,
+			"mentioned_mobile_list": nil,
+		},
+	})
+	if err != nil {
+		return err
+	}
+	resp, err := http.Post(channel.Key, "application/json", bytes.NewReader(data))
+	if err != nil {
+		return err
+	}
+	_ = resp.Body.Close()
+	return nil
 }

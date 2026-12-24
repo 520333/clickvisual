@@ -4,26 +4,19 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
-	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gotomicro/ego/core/econf"
 	"github.com/gotomicro/ego/core/elog"
-	"github.com/spf13/cast"
 
-	"github.com/clickvisual/clickvisual/api/internal/invoker"
-	"github.com/clickvisual/clickvisual/api/internal/pkg/component/core"
 	"github.com/clickvisual/clickvisual/api/internal/pkg/constx"
 	"github.com/clickvisual/clickvisual/api/internal/pkg/model/db"
 	"github.com/clickvisual/clickvisual/api/internal/pkg/model/view"
 	"github.com/clickvisual/clickvisual/api/internal/service"
 	"github.com/clickvisual/clickvisual/api/internal/service/ai"
-	"github.com/clickvisual/clickvisual/api/internal/service/event"
 	"github.com/clickvisual/clickvisual/api/internal/service/inquiry/clickhouse"
-	"github.com/clickvisual/clickvisual/api/internal/service/permission"
-	"github.com/clickvisual/clickvisual/api/internal/service/permission/pmsplugin"
 	"github.com/clickvisual/clickvisual/api/internal/service/skywalking"
 )
 
@@ -37,90 +30,14 @@ const (
 	historyLongSpan     = 7 * 24 * time.Hour
 	historyShortSpan    = 25 * time.Hour
 	historyQueryTimeout = 8 * time.Second
+
+	insightTimeout  = 15 * time.Second
+	insightServices = 3
 )
 
-var analyzeGuard = ai.NewAnalyzeGuard()
-
-// AIAnalyze
-// @Tags         LOGSTORE
-// @Summary	     用 AI 分析一条链路或一条报错的可能原因
-// @Param        id  path int               true "table id"
-// @Param        req body view.ReqAIAnalyze true "params"
-// @Success      200 {object} core.Res{data=view.RespAIAnalyze}
-// @Router       /api/v1/tables/{id}/ai-analyze [post]
-func AIAnalyze(c *core.Context) {
-	var req view.ReqAIAnalyze
-	if err := c.Bind(&req); err != nil {
-		c.JSONE(core.CodeErr, "invalid parameter: "+err.Error(), err)
-		return
-	}
-	req.Value = strings.TrimSpace(req.Value)
-	id := cast.ToInt(c.Param("id"))
-	if id == 0 || (req.IsTrace && (req.Field == "" || req.Value == "")) {
-		c.JSONE(core.CodeErr, "params error", nil)
-		return
-	}
-	tableInfo, err := db.TableInfo(invoker.Db, id)
-	if err != nil {
-		c.JSONE(core.CodeErr, "table not found", err)
-		return
-	}
-	// 与 TableLogs 相同的权限：日志库的查看权限
-	if err = permission.Manager.CheckNormalPermission(view.ReqPermission{
-		UserId:      c.Uid(),
-		ObjectType:  pmsplugin.PrefixInstance,
-		ObjectIdx:   strconv.Itoa(tableInfo.Database.Iid),
-		SubResource: pmsplugin.Log,
-		Acts:        []string{pmsplugin.ActView},
-		DomainType:  pmsplugin.PrefixTable,
-		DomainId:    strconv.Itoa(tableInfo.ID),
-	}); err != nil {
-		c.JSONE(1, "permission verification failed", err)
-		return
-	}
-	if !ai.Enabled() {
-		c.JSONE(core.CodeErr, "AI 未启用或配置不完整，请联系管理员", nil)
-		return
-	}
-	cacheKey := fmt.Sprintf("%d|%q|%q|%q|%q|%t", id, req.Anchor, req.Message, req.Field, req.Value, req.IsTrace)
-	if !req.Refresh {
-		if res, ok := analyzeGuard.Get(cacheKey); ok {
-			res.Cached = true
-			c.JSONOK(res)
-			return
-		}
-	}
-	if !analyzeGuard.Allow(c.Uid()) {
-		c.JSONE(core.CodeErr, "分析次数过多，请过几分钟再试", nil)
-		return
-	}
-	input, err := collectAnalyzeInput(c, &tableInfo, req)
-	if err != nil {
-		elog.Error("AIAnalyze", elog.String("step", "collect"), elog.Int("tid", id), elog.FieldErr(err))
-		c.JSONE(core.CodeErr, "查询日志失败，详情见后端日志", nil)
-		return
-	}
-	if len(input.Logs) == 0 && len(input.Spans) == 0 {
-		c.JSONE(core.CodeErr, "没有找到可以分析的日志或链路", nil)
-		return
-	}
-	// 数据即将发给模型，先留下记录
-	event.Event.InquiryCMDB(c.User(), db.OpnTablesAIAnalyze, map[string]interface{}{
-		"tid": id, "anchor": req.Anchor, "field": req.Field, "value": req.Value,
-		"logs": len(input.Logs), "spans": len(input.Spans),
-	})
-	res, err := ai.AnalyzeLogs(c.Request.Context(), input, econf.GetStringSlice("aiAnalyze.redactPatterns"))
-	if err != nil {
-		// 错误里可能带有模型地址，只写日志
-		elog.Error("AIAnalyze", elog.String("step", "analyze"), elog.Int("tid", id), elog.FieldErr(err))
-		c.JSONE(core.CodeErr, "AI 分析失败，详情见后端日志", nil)
-		return
-	}
-	analyzeGuard.Put(cacheKey, res)
-	c.JSONOK(res)
-}
-
-func collectAnalyzeInput(c *core.Context, tableInfo *db.BaseTable, req view.ReqAIAnalyze) (input ai.AnalyzeInput, err error) {
+// CollectAnalyzeInput 查询分析需要的日志、链路、历史统计、服务指标和正常链路对比。
+// 除日志外的内容查询失败时只记录日志，不影响分析。调用方负责检查日志库的权限
+func CollectAnalyzeInput(ctx context.Context, tableInfo *db.BaseTable, req view.ReqAIAnalyze) (input ai.AnalyzeInput, err error) {
 	logsReq := view.ReqLogsContext{
 		Anchor: req.Anchor, Field: req.Field, Value: req.Value,
 		Before: analyzeSingleSideSize, After: analyzeSingleSideSize, Window: analyzeSingleWindow,
@@ -138,25 +55,67 @@ func collectAnalyzeInput(c *core.Context, tableInfo *db.BaseTable, req view.ReqA
 	}
 	historyDone := make(chan *view.LogHistory, 1)
 	go func(input ai.AnalyzeInput) {
-		historyDone <- analyzeHistory(c.Request.Context(), tableInfo, input)
+		historyDone <- analyzeHistory(ctx, tableInfo, input)
 	}(input)
 	if conf := LoadSkywalkingConfig(); req.IsTrace && conf.Enabled() {
 		at, errAnchor := clickhouse.ParseContextAnchor(req.Anchor, tableInfo.TimeFieldType)
 		if errAnchor != nil {
 			at = time.Now()
 		}
-		spans, errSpans := skywalking.QueryTrace(c.Request.Context(), conf, req.Value, at)
+		spans, errSpans := skywalking.QueryTrace(ctx, conf, req.Value, at)
 		if errSpans != nil {
 			// 没有链路也能只凭日志分析
 			elog.Error("AIAnalyze", elog.String("step", "trace"), elog.FieldErr(errSpans))
 		}
 		input.Spans = spans
+		input.Metrics, input.Compare = traceInsights(ctx, conf, spans, at)
 	}
 	input.History = <-historyDone
 	if logsErr != nil && len(input.Spans) == 0 {
 		return input, logsErr
 	}
 	return input, nil
+}
+
+// traceInsights 查询链路上主要服务的指标，并与正常链路对比
+func traceInsights(ctx context.Context, conf skywalking.Config, spans []view.TraceSpan, at time.Time) ([]view.ServiceMetrics, *view.TraceCompare) {
+	if len(spans) == 0 {
+		return nil, nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, insightTimeout)
+	defer cancel()
+	var wg sync.WaitGroup
+	run := func(step string, f func() error) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer func() {
+				// 在单独的 goroutine 里运行，panic 会让整个进程退出
+				if r := recover(); r != nil {
+					elog.Error("AIAnalyze", elog.String("step", step), elog.Any("panic", r))
+				}
+			}()
+			if err := f(); err != nil {
+				elog.Warn("AIAnalyze", elog.String("step", step), elog.FieldErr(err))
+			}
+		}()
+	}
+	targets := skywalking.MetricTargets(spans, insightServices)
+	metrics := make([]view.ServiceMetrics, len(targets))
+	for i, target := range targets {
+		i, target := i, target
+		run("metrics", func() (err error) {
+			metrics[i], err = skywalking.QueryServiceMetrics(ctx, conf, target.Service, target.Instance, target.Endpoint, at)
+			return err
+		})
+	}
+	var compare *view.TraceCompare
+	run("compare", func() (err error) {
+		compare, err = skywalking.CompareTrace(ctx, conf, spans, at)
+		return err
+	})
+	wg.Wait()
+	return metrics, compare
 }
 
 type logHistoryGetter interface {
