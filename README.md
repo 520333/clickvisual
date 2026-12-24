@@ -96,6 +96,7 @@ emailAttributePath = "email"
 
 - 在 Keycloak 中把回调地址设为 `<rootURL>/api/admin/login/generic_oauth`。
 - 用户必须有邮箱，否则无法登录。
+- v1 登录页只显示已启用且填写了 `clientId` 的登录方式；一个都没有时只显示账号密码登录。
 
 ### SkyWalking
 

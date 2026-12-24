@@ -16,6 +16,18 @@ export async function LoginByPassword(data: UserLoginType) {
   });
 }
 
+// 已配置的第三方登录方式，如 generic_oauth、gitlab、github
+export async function FetchLoginMethods() {
+  return request<API.Res<string[]>>(
+    process.env.PUBLIC_PATH + `api/admin/login-methods`,
+    {
+      method: "GET",
+      timeout: 3000,
+      skipErrorHandler: true,
+    }
+  );
+}
+
 // 获取当前用户信息
 export async function FetchCurrentUserInfo() {
   return request(process.env.PUBLIC_PATH + `api/v1/users/info`, {

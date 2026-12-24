@@ -141,13 +141,14 @@ export default {
 
   // user
   "login.header": "欢迎来到 ClickVisual",
-  "login.title": "登  录",
   "login.username": "账号",
   "login.username.placeholder": "请输入账号",
   "login.password": "密码",
   "login.password.placeholder": "请输入密码",
   "login.button": "登  录",
-  "login.footer.divider": "或",
+  "login.divider": "或使用账号密码",
+  "login.thirdParty.generic_oauth": "SSO 登录",
+  "login.thirdParty.google": "使用 Google 登录",
   "login.thirdParty.github": "使用 GitHub 登录",
   "login.thirdParty.gitlab": "使用 GitLab 登录",
   "login.message.success": "登录成功",

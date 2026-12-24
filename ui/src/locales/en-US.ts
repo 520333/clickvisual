@@ -143,15 +143,16 @@ export default {
 
   // user
   "login.header": "Welcome to ClickVisual",
-  "login.title": "Log In",
   "login.username": "username",
   "login.username.placeholder": "Please enter username",
   "login.password": "password",
   "login.password.placeholder": "Please enter password",
   "login.button": "Login",
-  "login.footer.divider": "or",
+  "login.divider": "or use your password",
+  "login.thirdParty.generic_oauth": "Sign in with SSO",
+  "login.thirdParty.google": "Sign in with Google",
   "login.thirdParty.github": "Sign in with GitHub",
-  "login.thirdParty.gitlab": "Sign in with  GitLab",
+  "login.thirdParty.gitlab": "Sign in with GitLab",
   "login.message.success": "Login successful",
   "login.message.logOut": "Log Out successfully",
 

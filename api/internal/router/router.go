@@ -69,6 +69,7 @@ func GetServerRouter() *egin.Component {
 	admin := g.Group("/api/admin")
 	{
 		admin.GET("/login/:oauth", core.Handle(user.Oauth)) // non-authentication api
+		admin.GET("/login-methods", core.Handle(user.LoginMethods))
 		admin.POST("/users/login", core.Handle(user.Login))
 	}
 	v2Open := g.Group("/api/v2")

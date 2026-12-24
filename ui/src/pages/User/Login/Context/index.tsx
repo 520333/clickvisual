@@ -4,7 +4,7 @@ import { Button, Form, Input } from "antd";
 import CryptoJs from "crypto-js";
 import { useIntl } from "umi";
 
-const LoginContext = () => {
+const LoginContext = ({ primary }: { primary: boolean }) => {
   const [loginForm] = Form.useForm();
   const { loginByPassword } = useModel("users");
   const i18n = useIntl();
@@ -15,6 +15,7 @@ const LoginContext = () => {
         className={loginContextStyles.formMain}
         form={loginForm}
         autoComplete="off"
+        requiredMark={false}
         onFinish={(field) => {
           const user = {
             ...field,
@@ -77,25 +78,12 @@ const LoginContext = () => {
           <Button
             loading={loginByPassword.loading}
             className={loginContextStyles.formBtn}
-            type={"default"}
+            type={primary ? "primary" : "default"}
             htmlType={"submit"}
           >
             {i18n.formatMessage({
               id: "login.button",
             })}
-          </Button>
-          {/* 新增的 SSO 登录按钮 */}
-          <Button
-            type={"primary"}
-            style={{ width: "100%", marginTop: "12px" }}
-            onClick={() => {
-              window.open(
-                (process.env.PUBLIC_PATH || "/") + "api/admin/login/generic_oauth",
-                "_self"
-              );
-            }}
-          >
-            SSO 登录
           </Button>
         </Form.Item>
       </Form>
