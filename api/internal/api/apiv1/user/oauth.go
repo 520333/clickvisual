@@ -109,7 +109,6 @@ func Oauth(c *core.Context) {
 	}
 
 	queryState := kauth.HashStateCode(state, econf.GetString("app.secretKey"), kauth.OAuthService.OAuthInfos[name].ClientSecret)
-	elog.Info("state check", zap.String("state", state), zap.String("secretKey", econf.GetString("app.secretKey")), zap.String("ClientSecret", kauth.OAuthService.OAuthInfos[name].ClientSecret), zap.Any("queryState", queryState), zap.Any("cookieState", cookieState))
 	if cookieState != queryState {
 		c.JSONE(6, "login.OAuthLogin(state mismatch)", nil)
 		return
