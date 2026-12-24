@@ -66,6 +66,57 @@ func (r *redactor) text(s string) string {
 	})
 }
 
+// Redactor hides sensitive data in structured values
+type Redactor struct {
+	all     *redactor
+	builtin *redactor
+}
+
+// NewRedactor uses the built-in rules and the given patterns
+func NewRedactor(custom []string) (*Redactor, error) {
+	all, err := newRedactor(custom)
+	if err != nil {
+		return nil, err
+	}
+	return &Redactor{all: all, builtin: &redactor{rules: builtinRedactRules}}, nil
+}
+
+// Field redacts a decoded JSON value. A credential in its own field can only be told by the field name.
+func (r *Redactor) Field(name string, value interface{}) interface{} {
+	switch v := value.(type) {
+	case nil, bool:
+		return v
+	case map[string]interface{}:
+		res := make(map[string]interface{}, len(v))
+		for key, item := range v {
+			res[r.all.text(key)] = r.Field(key, item)
+		}
+		return res
+	case []interface{}:
+		res := make([]interface{}, len(v))
+		for i, item := range v {
+			res[i] = r.Field(name, item)
+		}
+		return res
+	case string:
+		if v != "" && r.sensitiveName(name) {
+			return redactMark
+		}
+		return r.all.text(v)
+	default:
+		text := fmt.Sprint(v)
+		if r.sensitiveName(name) || r.all.text(text) != text {
+			return redactMark
+		}
+		return v
+	}
+}
+
+func (r *Redactor) sensitiveName(name string) bool {
+	probe := name + "=x"
+	return name != "" && r.builtin.text(probe) == strings.TrimSuffix(probe, "x")+redactMark
+}
+
 // isCardNumber is the Luhn check
 func isCardNumber(number string) bool {
 	sum := 0

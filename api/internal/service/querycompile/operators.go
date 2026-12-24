@@ -2,6 +2,8 @@ package querycompile
 
 import (
 	"fmt"
+	"regexp"
+	"strconv"
 	"strings"
 
 	view "github.com/clickvisual/clickvisual/api/internal/pkg/model/view"
@@ -16,9 +18,9 @@ func compileOperator(expr string, op view.QueryOperator, value interface{}, valu
 	}
 	switch op {
 	case view.QueryOperatorEQ:
-		return fmt.Sprintf("%s = %s", expr, quoteValue(value, typ)), nil
+		return compileComparison(expr, "=", value, typ)
 	case view.QueryOperatorNEQ:
-		return fmt.Sprintf("%s != %s", expr, quoteValue(value, typ)), nil
+		return compileComparison(expr, "!=", value, typ)
 	case view.QueryOperatorContains:
 		if typ != view.QueryValueTypeString && typ != view.QueryValueTypeUnknown {
 			return "", fmt.Errorf("operator %s is not supported for %s field", op, typ)
@@ -30,9 +32,17 @@ func compileOperator(expr string, op view.QueryOperator, value interface{}, valu
 		}
 		return fmt.Sprintf("%s NOT LIKE '%%%s%%'", expr, escapeLikeString(value)), nil
 	case view.QueryOperatorGT, view.QueryOperatorGTE, view.QueryOperatorLT, view.QueryOperatorLTE:
-		return fmt.Sprintf("%s %s %s", expr, op, quoteValue(value, typ)), nil
+		return compileComparison(expr, string(op), value, typ)
 	case view.QueryOperatorBetween:
-		return fmt.Sprintf("%s >= %s AND %s <= %s", expr, quoteValue(value, typ), expr, quoteValue(valueTo, typ)), nil
+		from, err := compileComparison(expr, ">=", value, typ)
+		if err != nil {
+			return "", err
+		}
+		to, err := compileComparison(expr, "<=", valueTo, typ)
+		if err != nil {
+			return "", err
+		}
+		return from + " AND " + to, nil
 	case view.QueryOperatorExists:
 		return fmt.Sprintf("isNotNull(%s)", expr), nil
 	case view.QueryOperatorNotExists:
@@ -42,20 +52,29 @@ func compileOperator(expr string, op view.QueryOperator, value interface{}, valu
 	case view.QueryOperatorIsFalse:
 		return fmt.Sprintf("%s = false", expr), nil
 	case view.QueryOperatorIn:
-		values, ok := value.([]interface{})
-		if !ok {
-			if ss, okString := value.([]string); okString {
-				items := make([]string, 0, len(ss))
-				for _, item := range ss {
-					items = append(items, quoteValue(item, typ))
+		var items []string
+		switch values := value.(type) {
+		case []interface{}:
+			for _, item := range values {
+				quoted, err := quoteValue(item, typ)
+				if err != nil {
+					return "", err
 				}
-				return fmt.Sprintf("%s IN (%s)", expr, strings.Join(items, ", ")), nil
+				items = append(items, quoted)
 			}
+		case []string:
+			for _, item := range values {
+				quoted, err := quoteValue(item, typ)
+				if err != nil {
+					return "", err
+				}
+				items = append(items, quoted)
+			}
+		default:
 			return "", fmt.Errorf("operator %s requires array value", op)
 		}
-		items := make([]string, 0, len(values))
-		for _, item := range values {
-			items = append(items, quoteValue(item, typ))
+		if len(items) == 0 {
+			return "", fmt.Errorf("operator %s requires at least one value", op)
 		}
 		return fmt.Sprintf("%s IN (%s)", expr, strings.Join(items, ", ")), nil
 	default:
@@ -63,21 +82,52 @@ func compileOperator(expr string, op view.QueryOperator, value interface{}, valu
 	}
 }
 
-func quoteValue(value interface{}, typ view.QueryValueType) string {
+func compileComparison(expr string, op string, value interface{}, typ view.QueryValueType) (string, error) {
+	quoted, err := quoteValue(value, typ)
+	if err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("%s %s %s", expr, op, quoted), nil
+}
+
+var numberLiteral = regexp.MustCompile(`^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$`)
+
+// quoteValue renders a value as a ClickHouse literal. Numbers and booleans are written without quotes,
+// so they are only accepted when they really are one.
+func quoteValue(value interface{}, typ view.QueryValueType) (string, error) {
 	switch typ {
 	case view.QueryValueTypeNumber:
-		return fmt.Sprintf("%v", value)
+		text := strings.TrimSpace(fmt.Sprintf("%v", value))
+		if !numberLiteral.MatchString(text) {
+			return "", fmt.Errorf("%q is not a number", text)
+		}
+		return text, nil
 	case view.QueryValueTypeBoolean:
-		return fmt.Sprintf("%v", value)
+		parsed, err := strconv.ParseBool(strings.TrimSpace(fmt.Sprintf("%v", value)))
+		if err != nil {
+			return "", fmt.Errorf("%q is not a boolean", fmt.Sprintf("%v", value))
+		}
+		return strconv.FormatBool(parsed), nil
 	default:
-		return fmt.Sprintf("'%s'", escapeString(fmt.Sprintf("%v", value)))
+		return quoteString(fmt.Sprintf("%v", value)), nil
 	}
 }
 
+func quoteString(value string) string {
+	return "'" + escapeString(value) + "'"
+}
+
+// quoteIdentifier renders a column name coming from the request
+func quoteIdentifier(name string) string {
+	return "`" + strings.NewReplacer(`\`, `\\`, "`", "\\`").Replace(name) + "`"
+}
+
+// escapeLikeString escapes twice: a backslash is special in a LIKE pattern and again in the string literal.
+// % and _ stay wildcards.
 func escapeLikeString(value interface{}) string {
-	return escapeString(fmt.Sprintf("%v", value))
+	return escapeString(strings.ReplaceAll(fmt.Sprintf("%v", value), `\`, `\\`))
 }
 
 func escapeString(value string) string {
-	return strings.ReplaceAll(value, "'", "\\'")
+	return strings.NewReplacer(`\`, `\\`, `'`, `\'`).Replace(value)
 }

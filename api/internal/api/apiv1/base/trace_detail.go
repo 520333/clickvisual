@@ -57,7 +57,7 @@ func TraceDetail(c *core.Context) {
 		c.JSONE(1, "permission verification failed", err)
 		return
 	}
-	conf := loadSkywalkingConfig()
+	conf := LoadSkywalkingConfig()
 	if !conf.Enabled() {
 		c.JSONE(core.CodeErr, "skywalking oap address is not configured", nil)
 		return
@@ -76,7 +76,7 @@ func TraceDetail(c *core.Context) {
 	c.JSONOK(view.RespTraceDetail{Spans: spans})
 }
 
-func loadSkywalkingConfig() skywalking.Config {
+func LoadSkywalkingConfig() skywalking.Config {
 	return skywalking.Config{
 		OapURL:   econf.GetString("trace.skywalkingOapUrl"),
 		Username: econf.GetString("trace.skywalkingOapUsername"),

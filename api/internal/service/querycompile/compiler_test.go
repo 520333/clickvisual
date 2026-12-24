@@ -238,7 +238,7 @@ func TestCompileRawLogContainsMatchesEscapedJSONQuotes(t *testing.T) {
 	sql, _, err := Compile(req, ctx)
 	require.NoError(t, err)
 	assert.Contains(t, sql, "_raw_log_ LIKE '%sum(container_fs_usage_bytes{namespace=\"sdk-open\"})%'")
-	assert.Contains(t, sql, "_raw_log_ LIKE '%sum(container_fs_usage_bytes{namespace=\\\\\"sdk-open\\\\\"})%'")
+	assert.Contains(t, sql, "_raw_log_ LIKE '%sum(container_fs_usage_bytes{namespace=\\\\\\\\\"sdk-open\\\\\\\\\"})%'")
 }
 
 func TestCompileRawLogLogicalFieldUsesConfiguredRawColumn(t *testing.T) {

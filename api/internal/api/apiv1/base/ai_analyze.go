@@ -127,7 +127,7 @@ func collectAnalyzeInput(c *core.Context, tableInfo *db.BaseTable, req view.ReqA
 	input.IsTarget = func(log map[string]interface{}) bool {
 		return ai.LogTime(log) == req.Anchor && (req.Message == "" || ai.LogMessage(log) == req.Message)
 	}
-	if conf := loadSkywalkingConfig(); req.IsTrace && conf.Enabled() {
+	if conf := LoadSkywalkingConfig(); req.IsTrace && conf.Enabled() {
 		at, errAnchor := clickhouse.ParseContextAnchor(req.Anchor, tableInfo.TimeFieldType)
 		if errAnchor != nil {
 			at = time.Now()
@@ -146,6 +146,15 @@ func collectAnalyzeInput(c *core.Context, tableInfo *db.BaseTable, req view.ReqA
 }
 
 func analyzeLogs(tableInfo *db.BaseTable, req view.ReqLogsContext) ([]map[string]interface{}, error) {
+	op, err := service.InstanceManager.Load(tableInfo.Database.Iid)
+	if err != nil {
+		return nil, errors.New("datasource connection failed")
+	}
+	return QueryContextLogs(op, tableInfo, req)
+}
+
+// QueryContextLogs 按时间顺序返回某个时间点前后的日志，op 是日志库所在的数据源
+func QueryContextLogs(op interface{}, tableInfo *db.BaseTable, req view.ReqLogsContext) ([]map[string]interface{}, error) {
 	param := view.ReqQuery{
 		Tid:           tableInfo.ID,
 		Database:      tableInfo.Database.Name,
@@ -155,10 +164,6 @@ func analyzeLogs(tableInfo *db.BaseTable, req view.ReqLogsContext) ([]map[string
 	}
 	if tableInfo.CreateType == constx.TableCreateTypeExist && tableInfo.TimeField != "" {
 		param.TimeField = tableInfo.TimeField
-	}
-	op, err := service.InstanceManager.Load(tableInfo.Database.Iid)
-	if err != nil {
-		return nil, errors.New("datasource connection failed")
 	}
 	getter, ok := op.(logsContextGetter)
 	if !ok {

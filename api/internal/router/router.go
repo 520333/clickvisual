@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/gotomicro/ego/core/econf"
 	"github.com/gotomicro/ego/server/egin"
 
@@ -75,10 +76,19 @@ func GetServerRouter() *egin.Component {
 		v2Open.POST("/query/token/run", core.Handle(queryv2.TokenRun))
 	}
 
+	mcpRoutes(g)
+
 	v1(g)
 	v2(g)
 
 	return r
+}
+
+// mcpRoutes checks the query token itself, there is no login session
+func mcpRoutes(g *gin.RouterGroup) {
+	g.POST("/api/mcp", core.Handle(queryv2.MCP))
+	g.GET("/api/mcp", core.Handle(queryv2.MCPMethodNotAllowed))
+	g.DELETE("/api/mcp", core.Handle(queryv2.MCPMethodNotAllowed))
 }
 
 func GetAgentRouter() *egin.Component {

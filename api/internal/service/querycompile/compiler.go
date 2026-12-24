@@ -2,8 +2,10 @@ package querycompile
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
+	dbmodel "github.com/clickvisual/clickvisual/api/internal/pkg/model/db"
 	view "github.com/clickvisual/clickvisual/api/internal/pkg/model/view"
 )
 
@@ -100,8 +102,8 @@ func buildWherePlan(req view.QueryRequestV2, ctx CompileContext) (whereParts []s
 	}
 
 	whereParts = []string{
-		fmt.Sprintf("%s >= toDateTime(%d)", ctx.TimeField, req.ST),
-		fmt.Sprintf("%s < toDateTime(%d)", ctx.TimeField, req.ET),
+		fmt.Sprintf("%s >= %s", ctx.TimeField, timeLiteral(req.ST, ctx.TimeFieldType)),
+		fmt.Sprintf("%s < %s", ctx.TimeField, timeLiteral(req.ET, ctx.TimeFieldType)),
 	}
 	planned := make([]view.PlannedCondition, 0, len(req.Conditions))
 	warnings := make([]view.QueryWarning, 0)
@@ -127,6 +129,14 @@ func buildWherePlan(req view.QueryRequestV2, ctx CompileContext) (whereParts []s
 		Warnings:          warnings,
 	}
 	return whereParts, plan, nil
+}
+
+// timeLiteral compares as seconds unless the time field holds milliseconds
+func timeLiteral(seconds int64, timeFieldType int) string {
+	if timeFieldType == dbmodel.TimeFieldTypeTsMs {
+		return strconv.FormatInt(seconds*1000, 10)
+	}
+	return fmt.Sprintf("toDateTime(%d)", seconds)
 }
 
 func normalizedTimeField(ctx CompileContext) string {
@@ -177,7 +187,7 @@ func compileRawLogEscapedQuoteFallback(expr string, cond view.QueryConditionV2, 
 		return ""
 	}
 	normalPattern := escapeLikeString(value)
-	jsonEscapedPattern := escapeLikeString(strings.ReplaceAll(value, "\"", "\\\\\""))
+	jsonEscapedPattern := escapeLikeString(strings.ReplaceAll(value, `"`, `\"`))
 	if normalPattern == jsonEscapedPattern {
 		return ""
 	}
@@ -199,7 +209,7 @@ func buildFieldExpression(field view.QueryFieldRef, ctx CompileContext) (expr st
 		return normalizedTimeField(ctx), "column", false, nil
 	}
 	if field.IsAccelerated && field.AcceleratedCol != "" {
-		return fmt.Sprintf("`%s`", field.AcceleratedCol), "column", false, nil
+		return quoteIdentifier(field.AcceleratedCol), "column", false, nil
 	}
 	switch field.Source {
 	case view.QueryFieldSourceColumn:
@@ -207,7 +217,7 @@ func buildFieldExpression(field view.QueryFieldRef, ctx CompileContext) (expr st
 		if field.AcceleratedCol != "" {
 			col = field.AcceleratedCol
 		}
-		return fmt.Sprintf("`%s`", col), "column", false, nil
+		return quoteIdentifier(col), "column", false, nil
 	case view.QueryFieldSourceTagPath:
 		return buildTagPathExpr(field.Path, field.ValueType)
 	case view.QueryFieldSourceJSONPath, view.QueryFieldSourceDerived:
@@ -249,7 +259,7 @@ func buildTagPathExpr(path string, valueType view.QueryValueType) (string, strin
 	column := strings.TrimSpace(parts[0])
 	tagKey := strings.TrimSpace(parts[len(parts)-1])
 	pattern := fmt.Sprintf("%s=([^\",\\]]+)", escapeRegexpLiteral(tagKey))
-	expr := fmt.Sprintf("extract(toString(`%s`), '%s')", strings.ReplaceAll(column, "`", "``"), escapeString(pattern))
+	expr := fmt.Sprintf("extract(toString(%s), %s)", quoteIdentifier(column), quoteString(pattern))
 	return expr, "tag_path", true, nil
 }
 

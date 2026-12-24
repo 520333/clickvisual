@@ -11,6 +11,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/gotomicro/ego/core/elog"
+
 	"github.com/clickvisual/clickvisual/api/internal/invoker"
 	dbmodel "github.com/clickvisual/clickvisual/api/internal/pkg/model/db"
 	view "github.com/clickvisual/clickvisual/api/internal/pkg/model/view"
@@ -19,6 +21,8 @@ import (
 
 const (
 	tokenPrefix = "cvqt_"
+
+	maxAuditTextSize = 60000 // a TEXT column holds 65535 bytes
 
 	AuditStatusSuccess = "success"
 	AuditStatusFailed  = "failed"
@@ -38,6 +42,7 @@ type AuditInput struct {
 	Token        dbmodel.QueryToken
 	Table        dbmodel.BaseTable
 	Request      view.QueryRequestV2
+	Detail       interface{} // recorded instead of Request when set
 	ResultCount  uint64
 	CostMs       int64
 	Status       string
@@ -205,6 +210,14 @@ func HasTablePermission(tokenID int, tid int) (bool, error) {
 	return count > 0, nil
 }
 
+// TableIDs returns the log libraries the token may read
+func TableIDs(tokenID int) ([]int, error) {
+	if err := ensureSchema(); err != nil {
+		return nil, err
+	}
+	return tableIDsForToken(tokenID)
+}
+
 func Touch(tokenID int) {
 	if tokenID <= 0 || currentDB() == nil {
 		return
@@ -216,20 +229,24 @@ func RecordAudit(input AuditInput) {
 	if input.Token.ID <= 0 || currentDB() == nil {
 		return
 	}
-	queryBytes, _ := json.Marshal(input.Request)
+	var detail interface{} = input.Request
+	if input.Detail != nil {
+		detail = input.Detail
+	}
+	queryBytes, _ := json.Marshal(detail)
 	databaseName := ""
 	tableName := ""
 	if input.Table.Database != nil {
 		databaseName = input.Table.Database.Name
 	}
 	tableName = input.Table.Name
-	_ = currentDB().Create(&dbmodel.QueryTokenAudit{
+	if err := currentDB().Create(&dbmodel.QueryTokenAudit{
 		TokenID:      input.Token.ID,
 		TokenName:    input.Token.Name,
 		Tid:          input.Request.Tid,
 		DatabaseName: databaseName,
 		TableNameRef: tableName,
-		QueryJSON:    string(queryBytes),
+		QueryJSON:    trimForDB(string(queryBytes), maxAuditTextSize),
 		ST:           input.Request.ST,
 		ET:           input.Request.ET,
 		Page:         input.Request.Page,
@@ -237,10 +254,12 @@ func RecordAudit(input AuditInput) {
 		ResultCount:  input.ResultCount,
 		CostMs:       input.CostMs,
 		Status:       input.Status,
-		ErrorMessage: input.ErrorMessage,
+		ErrorMessage: trimForDB(input.ErrorMessage, maxAuditTextSize),
 		ClientIP:     input.ClientIP,
 		UserAgent:    trimForDB(input.UserAgent, 255),
-	}).Error
+	}).Error; err != nil {
+		elog.Error("query token audit failed", elog.Int("tokenId", input.Token.ID), elog.FieldErr(err))
+	}
 }
 
 func ListAudits(req view.ReqQueryTokenAuditList) (int64, []view.RespQueryTokenAudit, error) {
@@ -381,9 +400,10 @@ func tableIDsForToken(tokenID int) ([]int, error) {
 	return tableIDs, nil
 }
 
+// trimForDB also drops invalid UTF-8, MySQL would refuse the whole record because of it
 func trimForDB(value string, maxLen int) string {
-	if len(value) <= maxLen {
-		return value
+	if len(value) > maxLen {
+		value = value[:maxLen]
 	}
-	return value[:maxLen]
+	return strings.ToValidUTF8(value, "")
 }

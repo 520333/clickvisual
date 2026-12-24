@@ -17,7 +17,7 @@ func buildJSONValueExpr(baseExpr string, path string, valueType view.QueryValueT
 	}
 	current := baseExpr
 	for _, segment := range segments[:len(segments)-1] {
-		current = fmt.Sprintf("JSONExtractRaw(%s, '%s')", current, segment)
+		current = fmt.Sprintf("JSONExtractRaw(%s, %s)", current, quoteString(segment))
 	}
 	return jsonExtractExpr(current, segments[len(segments)-1], valueType), "json_path", true, nil
 }
@@ -26,18 +26,18 @@ func buildNestedJSONExpr(baseExpr string, outerPath string, innerPath string, va
 	if outerPath == "" || innerPath == "" {
 		return "", "", false, fmt.Errorf("nested json path is incomplete")
 	}
-	outerExpr := fmt.Sprintf("JSONExtractRaw(%s, '%s')", baseExpr, outerPath)
+	outerExpr := fmt.Sprintf("JSONExtractRaw(%s, %s)", baseExpr, quoteString(outerPath))
 	return buildJSONValueExpr(outerExpr, innerPath, valueType)
 }
 
 func jsonExtractExpr(baseExpr string, field string, valueType view.QueryValueType) string {
 	switch valueType {
 	case view.QueryValueTypeNumber:
-		return fmt.Sprintf("JSONExtractFloat(%s, '%s')", baseExpr, field)
+		return fmt.Sprintf("JSONExtractFloat(%s, %s)", baseExpr, quoteString(field))
 	case view.QueryValueTypeBoolean:
-		return fmt.Sprintf("JSONExtractBool(%s, '%s')", baseExpr, field)
+		return fmt.Sprintf("JSONExtractBool(%s, %s)", baseExpr, quoteString(field))
 	default:
-		return fmt.Sprintf("JSONExtractString(%s, '%s')", baseExpr, field)
+		return fmt.Sprintf("JSONExtractString(%s, %s)", baseExpr, quoteString(field))
 	}
 }
 

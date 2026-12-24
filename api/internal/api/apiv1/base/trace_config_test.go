@@ -37,7 +37,7 @@ func TestNonEmptyStrings(t *testing.T) {
 }
 
 func TestLoadTraceConfigDefaults(t *testing.T) {
-	cfg := loadTraceConfig()
+	cfg := LoadTraceConfig()
 	if cfg.SkywalkingURL != "" {
 		t.Fatalf("unconfigured url should be empty, got %q", cfg.SkywalkingURL)
 	}

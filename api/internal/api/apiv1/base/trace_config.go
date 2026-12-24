@@ -27,12 +27,12 @@ var (
 // @Success      200 {object} core.Res{data=view.RespTraceConfig}
 // @Router       /api/v1/trace/config [get]
 func TraceConfig(c *core.Context) {
-	res := loadTraceConfig()
+	res := LoadTraceConfig()
 	res.AIEnabled = ai.Enabled()
 	c.JSONOK(res)
 }
 
-func loadTraceConfig() view.RespTraceConfig {
+func LoadTraceConfig() view.RespTraceConfig {
 	fields := nonEmptyStrings(econf.GetStringSlice("trace.fields"))
 	if len(fields) == 0 {
 		fields = defaultTraceFields
@@ -43,7 +43,7 @@ func loadTraceConfig() view.RespTraceConfig {
 	}
 	return view.RespTraceConfig{
 		SkywalkingURL: sanitizeTraceURLTemplate(econf.GetString("trace.skywalkingUrl")),
-		DetailEnabled: loadSkywalkingConfig().Enabled(),
+		DetailEnabled: LoadSkywalkingConfig().Enabled(),
 		Fields:        fields,
 		IgnoreValues:  ignoreValues,
 	}

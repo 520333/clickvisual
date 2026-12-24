@@ -159,6 +159,10 @@ function escapeClickHouseString(value: string) {
   return value.replaceAll("\\", "\\\\").replaceAll("'", "\\'");
 }
 
+function unescapeClickHouseString(value: string) {
+  return value.replace(/\\(['\\])/g, "$1");
+}
+
 function buildRawLogJsonPathArgs(path: string) {
   return path
     .split(".")
@@ -232,7 +236,7 @@ function parseJsonExtractPathArgs(args: string) {
   const matcher = /'((?:\\'|[^'])*)'/g;
   let match: RegExpExecArray | null = matcher.exec(args);
   while (match) {
-    parts.push(match[1].replaceAll("\\'", "'"));
+    parts.push(unescapeClickHouseString(match[1]));
     match = matcher.exec(args);
   }
   return parts.length > 0 ? parts.join(".") : null;
@@ -294,7 +298,7 @@ function parseNestedRawLogToken(token: string, index: number): QueryFilterCondit
         id: `cond_url_${index}`,
         field: path.join("."),
         operator: unwrappedStringMatch[2] as "=" | "!=",
-        value: unwrappedStringMatch[3].replaceAll("\\'", "'"),
+        value: unescapeClickHouseString(unwrappedStringMatch[3]),
         valueType: "string",
         nestedJson: true
       };
@@ -338,7 +342,7 @@ function parseNestedRawLogToken(token: string, index: number): QueryFilterCondit
     if (!field) {
       return null;
     }
-    let value: string | number = posMatch[2].replaceAll("\\'", "'");
+    let value: string | number = unescapeClickHouseString(posMatch[2]);
     try {
       const parsed = JSON.parse(value) as unknown;
       if (typeof parsed === "string" || typeof parsed === "number") {

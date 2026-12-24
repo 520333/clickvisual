@@ -209,3 +209,15 @@ func routeSet(r *gin.Engine) map[routeKey]bool {
 	}
 	return res
 }
+
+func TestMCPRoutes(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	mcpRoutes(r.Group("/sub"))
+	routes := routeSet(r)
+	for _, method := range []string{http.MethodPost, http.MethodGet, http.MethodDelete} {
+		if !routes[routeKey{method: method, path: "/sub/api/mcp"}] {
+			t.Fatalf("expected route %s /sub/api/mcp", method)
+		}
+	}
+}
