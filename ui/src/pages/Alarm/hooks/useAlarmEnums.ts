@@ -36,6 +36,27 @@ const useAlarmEnums = () => {
       icon: "icon-setting",
     },
   ];
-  return { ChannelTypes, AlarmStatus };
+  // Stored values are historical, so P1 is 2 rather than 1; listed from most to least urgent.
+  const AlarmLevels = [
+    {
+      value: 2,
+      name: "P1",
+      label: i18n.formatMessage({ id: "alarm.rules.form.level.serious" }),
+      color: "red",
+    },
+    {
+      value: 0,
+      name: "P2",
+      label: i18n.formatMessage({ id: "alarm.rules.form.level.alarm" }),
+      color: "orange",
+    },
+    {
+      value: 1,
+      name: "P3",
+      label: i18n.formatMessage({ id: "alarm.rules.form.level.notice" }),
+      color: "blue",
+    },
+  ];
+  return { ChannelTypes, AlarmStatus, AlarmLevels };
 };
 export default useAlarmEnums;

@@ -56,6 +56,7 @@ func BuildAlarmMsg(notification db.Notification, table *db.BaseTable, alarm *db.
 		buffer.WriteString("<font color=#FF0000>您有待处理的告警</font>\n")
 	}
 	buffer.WriteString(fmt.Sprintf("【告警名称】: %s\n", alarm.Name))
+	buffer.WriteString(fmt.Sprintf("【告警级别】: %s\n", alarm.LevelName()))
 	if alarm.Desc != "" {
 		buffer.WriteString(fmt.Sprintf("【告警描述】: %s\n", alarm.Desc))
 	}
@@ -112,7 +113,7 @@ func BuildAlarmMsg(notification db.Notification, table *db.BaseTable, alarm *db.
 		}
 	}
 	pushMsg := &db.PushMsg{
-		Title: fmt.Sprintf("【%s】%s", statusText, alarm.Name),
+		Title: fmt.Sprintf("【%s】【%s】%s", alarm.LevelName(), statusText, alarm.Name),
 		Text:  buffer.String(),
 	}
 	if len(phones) != 0 {
@@ -136,6 +137,7 @@ func BuildAlarmMsgWithAt(notification db.Notification, table *db.BaseTable, alar
 		buffer.WriteString("<font color=#FF0000>您有待处理的告警</font>\n\n")
 	}
 	buffer.WriteString(fmt.Sprintf("【告警名称】: %s\n\n", alarm.Name))
+	buffer.WriteString(fmt.Sprintf("【告警级别】: %s\n\n", alarm.LevelName()))
 	if alarm.Desc != "" {
 		buffer.WriteString(fmt.Sprintf("【告警描述】: %s\n\n", alarm.Desc))
 	}
@@ -192,7 +194,7 @@ func BuildAlarmMsgWithAt(notification db.Notification, table *db.BaseTable, alar
 		}
 	}
 	pushMsg := &db.PushMsg{
-		Title: fmt.Sprintf("【%s】%s", statusText, alarm.Name),
+		Title: fmt.Sprintf("【%s】【%s】%s", alarm.LevelName(), statusText, alarm.Name),
 		Text:  buffer.String(),
 	}
 	if len(phones) != 0 {
@@ -201,8 +203,9 @@ func BuildAlarmMsgWithAt(notification db.Notification, table *db.BaseTable, alar
 	return pushMsg, nil
 }
 
+// Execute sends the message to every channel, a failing channel does not stop the others
 func Execute(channelIds []int, pushMsg *db.PushMsg, pushMsgWithAt *db.PushMsg) error {
-	for _, channelId := range channelIds {
+	return sendAll(channelIds, func(channelId int) error {
 		channel, err := db.AlarmChannelInfo(invoker.Db, channelId)
 		if err != nil {
 			return err
@@ -212,15 +215,20 @@ func Execute(channelIds []int, pushMsg *db.PushMsg, pushMsgWithAt *db.PushMsg) e
 			return err
 		}
 		if channel.Typ == db.ChannelDingDing {
-			err = channelPusher.Send(&channel, pushMsgWithAt)
-		} else {
-			err = channelPusher.Send(&channel, pushMsg)
+			return channelPusher.Send(&channel, pushMsgWithAt)
 		}
-		if err != nil {
-			return err
+		return channelPusher.Send(&channel, pushMsg)
+	})
+}
+
+func sendAll(channelIds []int, send func(channelId int) error) error {
+	var errs []error
+	for _, channelId := range channelIds {
+		if err := send(channelId); err != nil {
+			errs = append(errs, fmt.Errorf("channel %d: %w", channelId, err))
 		}
 	}
-	return nil
+	return errors.Join(errs...)
 }
 
 func dutyOffices(alarm *db.Alarm) ([]db.User, []string) {

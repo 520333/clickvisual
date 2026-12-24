@@ -40,6 +40,14 @@ const (
 	AlarmStatusRuleCheck
 )
 
+// The stored values are historical (the form used to offer alarm / notice / serious),
+// so P1 is not 1: existing rules keep their meaning without a data migration.
+const (
+	AlarmLevelP2 = 0
+	AlarmLevelP3 = 1
+	AlarmLevelP1 = 2
+)
+
 const (
 	RuleStoreTypeFile         = 1
 	RuleStoreTypeK8sConfigMap = 2
@@ -119,7 +127,7 @@ type Alarm struct {
 	Tags             String2String `gorm:"column:tag;type:text" json:"tag"`                                   // tags
 	ChannelIds       Ints          `gorm:"column:channel_ids;type:varchar(255);NOT NULL" json:"channelIds"`   // channel of an alarm
 	NoDataOp         int           `gorm:"column:no_data_op;type:int(11)" db:"no_data_op" json:"noDataOp"`    // noDataOp 0 nodata 1 ok 2 alert
-	Level            int           `gorm:"column:level;type:int(11)" json:"level"`                            // 0 m 1 s 2 h 3 d 4 w 5 y
+	Level            int           `gorm:"column:level;type:int(11)" json:"level"`                            // 0 P2 1 P3 2 P1, see AlarmLevelP1
 	Status           int           `gorm:"column:status;type:int(11)" json:"status"`                          // status
 	DutyOfficers     Ints          `gorm:"column:duty_officers;type:varchar(255)" json:"dutyOfficers"`        // duty officer id list
 	IsDisableResolve int           `gorm:"column:is_disable_resolve;type:tinyint(1)" json:"isDisableResolve"` // is disable resolve message
@@ -159,6 +167,18 @@ type ClusterRuleItem struct {
 
 func (m *Alarm) TableName() string {
 	return TableNameAlarm
+}
+
+// LevelName returns the priority shown to users
+func (m *Alarm) LevelName() string {
+	switch m.Level {
+	case AlarmLevelP1:
+		return "P1"
+	case AlarmLevelP3:
+		return "P3"
+	default:
+		return "P2"
+	}
 }
 
 func (m *Alarm) GetGroupName(instanceId int) string {

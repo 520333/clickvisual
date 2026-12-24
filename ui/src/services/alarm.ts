@@ -48,6 +48,7 @@ export interface AlarmType extends TimeBaseType {
   uid: number;
   channelIds: number[];
   status: number;
+  level: number;
   relatedList: relatedListType[];
 }
 
@@ -98,6 +99,7 @@ export interface AlarmInfoType extends AlarmType, TimeBaseType {
 
 export interface AlarmRequest {
   dutyOfficers: number[];
+  level: number;
   alarmName: string;
   type: number;
   filters: AlarmFilterType[];

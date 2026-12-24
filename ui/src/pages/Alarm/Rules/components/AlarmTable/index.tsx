@@ -10,7 +10,7 @@ import useUrlState from "@ahooksjs/use-url-state";
 import { EditOutlined, FileTextOutlined } from "@ant-design/icons";
 import { useModel } from "@umijs/max";
 import { useDebounceFn } from "ahooks";
-import { Divider, message, Space, Table, Tooltip } from "antd";
+import { Divider, message, Space, Table, Tag, Tooltip } from "antd";
 import { ColumnsType } from "antd/es/table";
 import classNames from "classnames";
 import { useEffect } from "react";
@@ -37,7 +37,7 @@ const AlarmTable = () => {
     onChangePagination,
   } = useModel("alarm");
 
-  const { AlarmStatus } = useAlarmEnums();
+  const { AlarmStatus, AlarmLevels } = useAlarmEnums();
 
   const handleEdit = (record: AlarmType) => {
     alarmDraw.onChangeIsEditor(true);
@@ -191,6 +191,21 @@ const AlarmTable = () => {
           </div>
         </Tooltip>
       ),
+    },
+    {
+      title: i18n.formatMessage({ id: "alarm.rules.form.level" }),
+      dataIndex: "level",
+      width: 90,
+      align: "center",
+      render: (value: number) => {
+        const level = AlarmLevels.find((item) => value === item.value);
+        if (!level) return <>-</>;
+        return (
+          <Tooltip title={level.label}>
+            <Tag color={level.color}>{level.name}</Tag>
+          </Tooltip>
+        );
+      },
     },
     {
       title: i18n.formatMessage({ id: "alarm.rules.table.logLibrary" }),

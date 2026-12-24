@@ -1,3 +1,4 @@
+import useAlarmEnums from "@/pages/Alarm/hooks/useAlarmEnums";
 import CreateChannelModal from "@/pages/Alarm/Notifications/components/CreateChannelModal";
 import InspectionFrequencyItem from "@/pages/Alarm/Rules/components/FormAlarmDraw/InspectionFrequencyItem";
 import QueryStatisticsItem from "@/pages/Alarm/Rules/components/FormAlarmDraw/QueryStatisticsItem";
@@ -21,12 +22,6 @@ import TextArea from "antd/es/input/TextArea";
 import { useEffect, useRef, useState } from "react";
 import { useIntl } from "umi";
 
-export enum AlarmLvelType {
-  Alarm = 0,
-  Notice = 1,
-  Serious = 2,
-}
-
 const { Option } = Select;
 
 const FormAlarmDraw = () => {
@@ -46,22 +41,7 @@ const FormAlarmDraw = () => {
   const i18n = useIntl();
   const [channelList, setChannelList] = useState<ChannelType[]>([]);
 
-  const alarmLvelList = [
-    {
-      key: AlarmLvelType.Alarm,
-      name: i18n.formatMessage({ id: "alarm.rules.form.level.alarm" }),
-    },
-
-    {
-      key: AlarmLvelType.Notice,
-      name: i18n.formatMessage({ id: "alarm.rules.form.level.notice" }),
-    },
-
-    {
-      key: AlarmLvelType.Serious,
-      name: i18n.formatMessage({ id: "alarm.rules.form.level.serious" }),
-    },
-  ];
+  const { AlarmLevels } = useAlarmEnums();
 
   const handleClose = () => {
     alarmDraw.onChangeVisibleDraw(false);
@@ -239,20 +219,18 @@ const FormAlarmDraw = () => {
             })}
             name={"level"}
             required
-            initialValue={AlarmLvelType.Alarm}
+            initialValue={0}
           >
             <Select
               placeholder={i18n.formatMessage({
                 id: "alarm.rules.form.placeholder.level",
               })}
             >
-              {alarmLvelList.map((item: any) => {
-                return (
-                  <Option value={item.key} key={item.key}>
-                    {item.name}
-                  </Option>
-                );
-              })}
+              {AlarmLevels.map((item) => (
+                <Option value={item.value} key={item.value}>
+                  {item.name} {item.label}
+                </Option>
+              ))}
             </Select>
           </Form.Item>
 
