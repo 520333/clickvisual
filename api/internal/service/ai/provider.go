@@ -8,11 +8,11 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"time"
 )
 
 type ProviderConfig struct {
 	BaseURL            string
+	ProxyURL           string // only for AI requests, empty falls back to the proxy environment variables
 	APIKey             string
 	Model              string
 	TimeoutSeconds     int
@@ -87,7 +87,10 @@ func (OpenAICompatibleProvider) CompleteText(
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set("Authorization", "Bearer "+cfg.APIKey)
 
-	client := &http.Client{Timeout: time.Duration(timeoutSeconds) * time.Second}
+	client, err := newHTTPClient(cfg.ProxyURL, timeoutSeconds)
+	if err != nil {
+		return "", err
+	}
 	resp, err := client.Do(request)
 	if err != nil {
 		return "", err

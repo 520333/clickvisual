@@ -60,6 +60,7 @@ export interface SettingsAIConfig {
   defaultTemperature: number;
   defaultMaxTokens: number;
   hasApiKey: boolean;
+  proxyURL: string;
   apiKeyMasked: string;
 }
 
@@ -67,6 +68,7 @@ export interface SettingsAIConfigPayload {
   enabled: boolean;
   baseURL: string;
   apiKey: string;
+  proxyURL: string;
   model: string;
   timeoutSeconds: number;
   maxInputBytes: number;

@@ -2,7 +2,6 @@ package db
 
 import (
 	stderrors "errors"
-	"fmt"
 	"strings"
 
 	"github.com/gotomicro/cetus/x"
@@ -23,6 +22,7 @@ type AISetting struct {
 	Enabled            int     `gorm:"column:enabled;type:tinyint(1);default:0" json:"enabled"`
 	BaseURL            string  `gorm:"column:base_url;type:varchar(255)" json:"baseURL"`
 	APIKeyEncrypted    string  `gorm:"column:api_key_encrypted;type:text" json:"-"`
+	ProxyURLEncrypted  string  `gorm:"column:proxy_url_encrypted;type:text" json:"-"` // may contain a password
 	Model              string  `gorm:"column:model;type:varchar(128)" json:"model"`
 	TimeoutSeconds     int     `gorm:"column:timeout_seconds;type:int(11);default:5" json:"timeoutSeconds"`
 	MaxInputBytes      int     `gorm:"column:max_input_bytes;type:int(11);default:32768" json:"maxInputBytes"`
@@ -37,40 +37,60 @@ func (a *AISetting) TableName() string {
 }
 
 func (a *AISetting) GetAPIKey() string {
-	if a.APIKeyEncrypted == "" {
-		return ""
-	}
+	return decryptAISecret(a.APIKeyEncrypted)
+}
+
+func (a *AISetting) SetAPIKey(apiKey string) string {
+	return encryptAISecret(apiKey)
+}
+
+func (a *AISetting) GetProxyURL() string {
+	return decryptAISecret(a.ProxyURLEncrypted)
+}
+
+func (a *AISetting) SetProxyURL(proxyURL string) string {
+	return encryptAISecret(proxyURL)
+}
+
+func aiSecretKey() (string, bool) {
 	aesKey := econf.GetString("app.encryptionKey")
-	if aesKey == "" || !(len(aesKey) == 16 || len(aesKey) == 24 || len(aesKey) == 32) {
-		return a.APIKeyEncrypted
+	return aesKey, len(aesKey) == 16 || len(aesKey) == 24 || len(aesKey) == 32
+}
+
+func decryptAISecret(value string) string {
+	aesKey, ok := aiSecretKey()
+	if value == "" || !ok {
+		return value
 	}
-	res, err := x.AESDecrypt(a.APIKeyEncrypted, aesKey)
+	res, err := x.AESDecrypt(value, aesKey)
 	if err != nil {
 		elog.Panic("aes decrypt error", zap.Error(err))
 	}
 	return res
 }
 
-func (a *AISetting) SetAPIKey(apiKey string) string {
-	if strings.TrimSpace(apiKey) == "" {
+func encryptAISecret(value string) string {
+	if strings.TrimSpace(value) == "" {
 		return ""
 	}
-	aesKey := econf.GetString("app.encryptionKey")
-	if aesKey == "" || !(len(aesKey) == 16 || len(aesKey) == 24 || len(aesKey) == 32) {
-		return apiKey
+	aesKey, ok := aiSecretKey()
+	if !ok {
+		return value
 	}
-	res, err := x.AESEncrypt(apiKey, aesKey)
+	res, err := x.AESEncrypt(value, aesKey)
 	if err != nil {
 		elog.Panic("aes encrypt error", zap.Error(err))
 	}
 	return res
 }
 
+// AISettingInfo returns an empty setting (ID 0) when nothing was saved yet
 func AISettingInfo(db *gorm.DB) (resp AISetting, err error) {
-	if err = db.Model(AISetting{}).Where("id = ?", DefaultAISettingID).First(&resp).Error; err != nil && !stderrors.Is(err, gorm.ErrRecordNotFound) {
+	err = db.Model(AISetting{}).Where("id = ?", DefaultAISettingID).First(&resp).Error
+	if err != nil && !stderrors.Is(err, gorm.ErrRecordNotFound) {
 		return resp, errors.Wrap(err, "load ai setting")
 	}
-	return
+	return resp, nil
 }
 
 func AISettingCreate(db *gorm.DB, data *AISetting) (err error) {
@@ -85,30 +105,43 @@ func AISettingCreate(db *gorm.DB, data *AISetting) (err error) {
 
 func AISettingUpdate(db *gorm.DB, ups map[string]interface{}) (err error) {
 	if err = db.Model(AISetting{}).Where("id = ?", DefaultAISettingID).Updates(ups).Error; err != nil {
-		return errors.Wrap(err, fmt.Sprintf("update ai setting: %v", ups))
+		return errors.Wrap(err, "update ai setting")
 	}
 	return
 }
 
+// AISettingUpsert saves the whole setting. An empty APIKeyEncrypted keeps the current key.
 func AISettingUpsert(uid int, data AISetting) (resp AISetting, err error) {
 	current, err := AISettingInfo(invoker.Db)
 	if err != nil {
-		current = AISetting{}
+		return resp, err
 	}
-
 	data.ID = DefaultAISettingID
+	data.UpdaterUid = uid
 	if current.ID == 0 {
 		data.CreatorUid = uid
-	} else {
-		data.CreatorUid = current.CreatorUid
-		if data.APIKeyEncrypted == "" {
-			data.APIKeyEncrypted = current.APIKeyEncrypted
+		row := data // gorm writes its column defaults into the row it creates
+		if err = AISettingCreate(invoker.Db, &row); err != nil {
+			return resp, err
 		}
 	}
-	data.UpdaterUid = uid
-
-	if err = invoker.Db.Model(&AISetting{}).Where("id = ?", DefaultAISettingID).Assign(data).FirstOrCreate(&resp).Error; err != nil {
-		return resp, errors.Wrap(err, "upsert ai setting")
+	if data.APIKeyEncrypted == "" {
+		data.APIKeyEncrypted = current.APIKeyEncrypted
 	}
-	return resp, nil
+	// a map, because gorm skips the zero values of a struct: switching off or clearing would be lost
+	if err = AISettingUpdate(invoker.Db, map[string]interface{}{
+		"enabled":             data.Enabled,
+		"base_url":            data.BaseURL,
+		"api_key_encrypted":   data.APIKeyEncrypted,
+		"proxy_url_encrypted": data.ProxyURLEncrypted,
+		"model":               data.Model,
+		"timeout_seconds":     data.TimeoutSeconds,
+		"max_input_bytes":     data.MaxInputBytes,
+		"default_temperature": data.DefaultTemperature,
+		"default_max_tokens":  data.DefaultMaxTokens,
+		"updater_uid":         data.UpdaterUid,
+	}); err != nil {
+		return resp, err
+	}
+	return AISettingInfo(invoker.Db)
 }

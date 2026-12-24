@@ -111,6 +111,7 @@ CREATE TABLE IF NOT EXISTS `cv_ai_setting` (
   `enabled` tinyint(1) NOT NULL DEFAULT 0,
   `base_url` varchar(255) NOT NULL DEFAULT '',
   `api_key_encrypted` text,
+  `proxy_url_encrypted` text,
   `model` varchar(128) NOT NULL DEFAULT '',
   `timeout_seconds` int(11) NOT NULL DEFAULT 5,
   `max_input_bytes` int(11) NOT NULL DEFAULT 32768,

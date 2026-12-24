@@ -139,6 +139,7 @@ function emptyAIForm(): AIFormState {
     enabled: false,
     baseURL: "",
     apiKey: "",
+    proxyURL: "",
     model: "",
     timeoutSeconds: 5,
     maxInputBytes: 32768,
@@ -199,6 +200,7 @@ export default function SettingsDatasourcePage() {
           enabled: nextAIConfig.enabled,
           baseURL: nextAIConfig.baseURL || "",
           apiKey: "",
+          proxyURL: nextAIConfig.proxyURL || "",
           model: nextAIConfig.model || "",
           timeoutSeconds: nextAIConfig.timeoutSeconds || 5,
           maxInputBytes: nextAIConfig.maxInputBytes || 32768,
@@ -309,7 +311,8 @@ export default function SettingsDatasourcePage() {
       setAIConfig(saved);
       setAIForm((current) => ({
         ...current,
-        apiKey: ""
+        apiKey: "",
+        proxyURL: saved.proxyURL || ""
       }));
       setFeedbackDialog({
         title: "AI 配置已保存",
@@ -823,6 +826,25 @@ export default function SettingsDatasourcePage() {
                   {aiConfig?.hasApiKey ? (
                     <span className="cv-muted">{aiConfig.apiKeyMasked || "已配置"}</span>
                   ) : null}
+                </label>
+
+                <label className="cv-form-row cv-form-row--span-2">
+                  <span>代理地址</span>
+                  <input
+                    className="cv-input"
+                    aria-label="AI 代理地址"
+                    value={aiForm.proxyURL}
+                    onChange={(event) =>
+                      setAIForm((current) => ({
+                        ...current,
+                        proxyURL: event.target.value
+                      }))
+                    }
+                    placeholder="可留空，例如 http://proxy.example.com:7890"
+                  />
+                  <span className="cv-muted">
+                    只有 AI 请求走该代理，支持 http、https、socks5。保存后再测试连通性。
+                  </span>
                 </label>
 
                 <label className="cv-form-row">

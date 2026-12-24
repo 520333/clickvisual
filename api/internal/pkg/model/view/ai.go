@@ -10,12 +10,14 @@ type RespAISetting struct {
 	DefaultMaxTokens   int     `json:"defaultMaxTokens"`
 	HasAPIKey          bool    `json:"hasApiKey"`
 	APIKeyMasked       string  `json:"apiKeyMasked"`
+	ProxyURL           string  `json:"proxyURL"` // password masked
 }
 
 type ReqUpdateAISetting struct {
 	Enabled            bool    `json:"enabled"`
 	BaseURL            string  `json:"baseURL"`
 	APIKey             string  `json:"apiKey"`
+	ProxyURL           *string `json:"proxyURL"` // nil keeps the current value, "" removes it
 	Model              string  `json:"model"`
 	TimeoutSeconds     int     `json:"timeoutSeconds"`
 	MaxInputBytes      int     `json:"maxInputBytes"`

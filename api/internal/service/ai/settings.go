@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/clickvisual/clickvisual/api/internal/invoker"
 	dbmodel "github.com/clickvisual/clickvisual/api/internal/pkg/model/db"
@@ -28,6 +27,16 @@ func UpdateSetting(uid int, req view.ReqUpdateAISetting) (view.RespAISetting, er
 	if err := ensureAISettingSchema(); err != nil {
 		return view.RespAISetting{}, err
 	}
+	current, err := dbmodel.AISettingInfo(invoker.Db)
+	if err != nil {
+		return view.RespAISetting{}, err
+	}
+	proxyURL := current.GetProxyURL()
+	if req.ProxyURL != nil {
+		if proxyURL, err = mergeProxyURL(*req.ProxyURL, proxyURL); err != nil {
+			return view.RespAISetting{}, err
+		}
+	}
 	item := dbmodel.AISetting{
 		Enabled:            boolToInt(req.Enabled),
 		BaseURL:            strings.TrimSpace(req.BaseURL),
@@ -37,6 +46,7 @@ func UpdateSetting(uid int, req view.ReqUpdateAISetting) (view.RespAISetting, er
 		DefaultTemperature: req.DefaultTemperature,
 		DefaultMaxTokens:   req.DefaultMaxTokens,
 	}
+	item.ProxyURLEncrypted = item.SetProxyURL(proxyURL)
 	if strings.TrimSpace(req.APIKey) != "" {
 		item.APIKeyEncrypted = item.SetAPIKey(strings.TrimSpace(req.APIKey))
 	}
@@ -104,7 +114,10 @@ func TestSetting() (view.RespAISettingTest, error) {
 	if err != nil {
 		return view.RespAISettingTest{}, err
 	}
-	client := &http.Client{Timeout: time.Duration(timeoutSeconds) * time.Second}
+	client, err := newHTTPClient(current.GetProxyURL(), timeoutSeconds)
+	if err != nil {
+		return view.RespAISettingTest{}, err
+	}
 	request, err := http.NewRequest(http.MethodPost, baseURL+"/v1/chat/completions", bytes.NewReader(data))
 	if err != nil {
 		return view.RespAISettingTest{}, err
@@ -138,6 +151,7 @@ func toAISettingResp(item dbmodel.AISetting) view.RespAISetting {
 		DefaultMaxTokens:   item.DefaultMaxTokens,
 		HasAPIKey:          strings.TrimSpace(item.APIKeyEncrypted) != "",
 		APIKeyMasked:       maskAPIKey(item.APIKeyEncrypted),
+		ProxyURL:           maskProxyURL(item.GetProxyURL()),
 	}
 }
 

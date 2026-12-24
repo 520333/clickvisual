@@ -24,6 +24,7 @@ func LoadRuntimeConfig() (ProviderConfig, error) {
 	}
 	return ProviderConfig{
 		BaseURL:            strings.TrimSpace(current.BaseURL),
+		ProxyURL:           current.GetProxyURL(),
 		APIKey:             strings.TrimSpace(current.GetAPIKey()),
 		Model:              strings.TrimSpace(current.Model),
 		TimeoutSeconds:     current.TimeoutSeconds,

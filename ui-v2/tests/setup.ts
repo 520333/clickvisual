@@ -426,6 +426,7 @@ beforeEach(() => {
                 maxInputBytes: 32768,
                 defaultTemperature: 0.2,
                 defaultMaxTokens: 800,
+                proxyURL: "",
                 hasApiKey: true,
                 apiKeyMasked: "已配置"
               }
@@ -449,6 +450,7 @@ beforeEach(() => {
                 maxInputBytes: Number(payload.maxInputBytes || 32768),
                 defaultTemperature: Number(payload.defaultTemperature ?? 0.2),
                 defaultMaxTokens: Number(payload.defaultMaxTokens || 800),
+                proxyURL: String(payload.proxyURL || ""),
                 hasApiKey: true,
                 apiKeyMasked: "已配置"
               }
