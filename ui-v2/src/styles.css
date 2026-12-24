@@ -6295,7 +6295,6 @@ body .cv-query-fields-panel__popover-panel:has(.cv-query-fields-panel__stats) {
 
 .cv-panel {
   background: var(--cv-surface);
-  backdrop-filter: blur(12px);
   border-radius: 12px;
   padding: 8px 10px;
   box-shadow: none;
