@@ -61,6 +61,8 @@ type RespLogsContext struct {
 type RespTraceConfig struct {
 	// SkywalkingURL 链路详情地址模板，{traceId} 会被替换；为空表示未配置
 	SkywalkingURL string `json:"skywalkingUrl"`
+	// DetailEnabled 是否可以在本系统内查看链路详情（已配置 OAP 地址）
+	DetailEnabled bool `json:"detailEnabled"`
 	// Fields 承载 trace id 的日志字段，按优先级排列
 	Fields []string `json:"fields"`
 	// IgnoreValues 不代表真实链路的占位值

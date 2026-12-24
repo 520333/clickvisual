@@ -106,6 +106,11 @@ func (c *ClickHouseX) checkContextField(database, table, field string) error {
 	return errors.Errorf("field %s does not exist in %s.%s", field, database, table)
 }
 
+// ParseContextAnchor 供其他包解析日志时间，规则见 parseContextAnchor
+func ParseContextAnchor(anchor string, timeFieldType int) (time.Time, error) {
+	return parseContextAnchor(anchor, timeFieldType)
+}
+
 // parseContextAnchor 把前端传来的时间值解析成 time.Time。
 // 数字：TsMs 类型或数值大于 1e11 时按毫秒，否则按秒。
 func parseContextAnchor(anchor string, timeFieldType int) (time.Time, error) {

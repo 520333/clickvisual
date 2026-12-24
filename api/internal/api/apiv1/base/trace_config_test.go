@@ -41,6 +41,9 @@ func TestLoadTraceConfigDefaults(t *testing.T) {
 	if cfg.SkywalkingURL != "" {
 		t.Fatalf("unconfigured url should be empty, got %q", cfg.SkywalkingURL)
 	}
+	if cfg.DetailEnabled {
+		t.Fatal("trace detail should be off without an oap address")
+	}
 	if !reflect.DeepEqual(cfg.Fields, defaultTraceFields) {
 		t.Fatalf("fields = %v, want defaults", cfg.Fields)
 	}

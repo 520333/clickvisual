@@ -27,3 +27,98 @@
     vertical-align: top;
   }
 }
+
+.pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.spans {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  font-size: 12px;
+}
+
+.span {
+  display: flex;
+  align-items: center;
+  padding: 3px 16px;
+  line-height: 22px;
+  border-bottom: 1px solid #fafafa;
+  cursor: pointer;
+
+  &:hover {
+    background: #fafafa;
+  }
+}
+
+.spanName {
+  flex: 0 0 46%;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.spanToggle {
+  display: inline-block;
+  width: 16px;
+  color: rgba(0, 0, 0, 0.45);
+}
+
+.spanError {
+  color: #cf1322;
+}
+
+.spanTrack {
+  position: relative;
+  flex: 1;
+  height: 12px;
+  margin: 0 10px;
+  background: #f5f5f5;
+}
+
+.spanBar {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  min-width: 2px;
+  border-radius: 2px;
+}
+
+.spanCost {
+  flex: 0 0 80px;
+  text-align: right;
+}
+
+.spanDetail {
+  padding: 8px 16px 12px 40px;
+  background: #fafafa;
+
+  pre {
+    max-height: 320px;
+    margin: 0;
+    overflow: auto;
+    font-size: 12px;
+    white-space: pre-wrap;
+    word-break: break-all;
+  }
+}
+
+.spanField {
+  display: flex;
+  line-height: 20px;
+
+  > span {
+    flex: 0 0 150px;
+    color: rgba(0, 0, 0, 0.45);
+    word-break: break-all;
+  }
+
+  > pre {
+    flex: 1;
+    min-width: 0;
+  }
+}

@@ -22,6 +22,7 @@ import {
   Drawer,
   Empty,
   message,
+  Segmented,
   Select,
   Space,
   Spin,
@@ -40,6 +41,8 @@ import {
 } from "react";
 import { useIntl } from "umi";
 import styles from "./index.less";
+import { findLogService } from "./spanTree";
+import SpanWaterfall from "./SpanWaterfall";
 import useTraceConfig from "./useTraceConfig";
 import {
   buildTraceUrl,
@@ -68,6 +71,7 @@ const TraceLogDrawer = ({
   traceField,
   traceId,
   traceUrl,
+  detailEnabled,
   open,
   onClose,
 }: {
@@ -75,6 +79,7 @@ const TraceLogDrawer = ({
   traceField: string;
   traceId: string;
   traceUrl: string;
+  detailEnabled: boolean;
   open: boolean;
   onClose: () => void;
 }) => {
@@ -87,6 +92,8 @@ const TraceLogDrawer = ({
     useState<number>(TRACE_DEFAULT_WINDOW);
   const [data, setData] = useState<LogsContextResponse>();
   const [loading, setLoading] = useState<boolean>(false);
+  const [tab, setTab] = useState<string>(detailEnabled ? "trace" : "logs");
+  const [serviceFilter, setServiceFilter] = useState<string>();
   const anchorRef = useRef<HTMLDivElement>(null);
   const requestSeqRef = useRef<number>(0);
 
@@ -153,7 +160,22 @@ const TraceLogDrawer = ({
     if (data) {
       anchorRef.current?.scrollIntoView({ block: "center" });
     }
-  }, [data]);
+  }, [data, tab]);
+
+  const showServiceLogs = (serviceCode: string) => {
+    const service = findLogService(serviceCode, services);
+    if (!service) {
+      message.info(
+        i18n.formatMessage(
+          { id: "log.trace.detail.noServiceLogs" },
+          { service: serviceCode }
+        )
+      );
+      return;
+    }
+    setServiceFilter(service);
+    setTab("logs");
+  };
 
   const truncated =
     !!data &&
@@ -173,7 +195,30 @@ const TraceLogDrawer = ({
 
   return (
     <Drawer
-      title={i18n.formatMessage({ id: "log.trace.title" })}
+      title={
+        <Space size={16}>
+          {i18n.formatMessage({
+            id: detailEnabled ? "log.trace.titleWithDetail" : "log.trace.title",
+          })}
+          {detailEnabled ? (
+            <Segmented
+              size="small"
+              value={tab}
+              onChange={(value) => setTab(String(value))}
+              options={[
+                {
+                  value: "trace",
+                  label: i18n.formatMessage({ id: "log.trace.tab.trace" }),
+                },
+                {
+                  value: "logs",
+                  label: i18n.formatMessage({ id: "log.trace.tab.logs" }),
+                },
+              ]}
+            />
+          ) : null}
+        </Space>
+      }
       placement="right"
       width="72%"
       open={open}
@@ -195,128 +240,164 @@ const TraceLogDrawer = ({
         ) : null
       }
     >
-      <div className={contextStyles.toolbar}>
-        <Space wrap size={12}>
-          <Space size={6}>
-            <span>{traceField}</span>
-            <Typography.Text className={styles.traceId} copyable>
-              {traceId}
-            </Typography.Text>
-          </Space>
-          <Space size={6}>
-            <span>{i18n.formatMessage({ id: "log.context.window" })}</span>
-            <Select
-              size="small"
-              style={{ width: 140 }}
-              value={windowSeconds}
-              onChange={setWindowSeconds}
-              options={TRACE_WINDOW_OPTIONS.map((seconds) => ({
-                value: seconds,
-                label: windowLabel(seconds),
-              }))}
-            />
-          </Space>
-          <Button
-            size="small"
-            icon={<ReloadOutlined />}
-            onClick={() => void fetchTraceLogs()}
-          >
-            {i18n.formatMessage({ id: "log.context.refresh" })}
-          </Button>
-          {data ? (
-            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-              {i18n.formatMessage(
-                { id: "log.trace.summary" },
-                {
-                  total: rows.length,
-                  services: services.length,
-                  cost: data.cost,
-                }
-              )}
-            </Typography.Text>
-          ) : null}
-        </Space>
-      </div>
-
-      {services.length > 0 ? (
-        <div className={styles.services}>
-          {services.map((service) => (
-            <Tag key={service} color={serviceColor(service)}>
-              {service}
-            </Tag>
-          ))}
+      {detailEnabled && tableId ? (
+        <div
+          className={styles.pane}
+          style={{ display: tab === "trace" ? undefined : "none" }}
+        >
+          <SpanWaterfall
+            tableId={tableId}
+            traceId={traceId}
+            anchor={anchor}
+            onShowServiceLogs={showServiceLogs}
+          />
         </div>
       ) : null}
-
-      {truncated ? (
-        <Alert
-          type="warning"
-          showIcon
-          banner
-          message={i18n.formatMessage(
-            { id: "log.trace.truncated" },
-            { max: TRACE_LOGS_SIDE_SIZE }
-          )}
-        />
-      ) : null}
-
-      <div className={contextStyles.list}>
-        {!anchor ? (
-          <Empty
-            style={{ marginTop: 80 }}
-            description={i18n.formatMessage({ id: "log.context.noAnchor" })}
-          />
-        ) : (
-          <Spin spinning={loading}>
-            {data && rows.length === 0 ? (
-              <Empty style={{ marginTop: 80 }} />
+      <div
+        className={styles.pane}
+        style={{ display: tab === "logs" ? undefined : "none" }}
+      >
+        <div className={contextStyles.toolbar}>
+          <Space wrap size={12}>
+            <Space size={6}>
+              <span>{traceField}</span>
+              <Typography.Text className={styles.traceId} copyable>
+                {traceId}
+              </Typography.Text>
+            </Space>
+            <Space size={6}>
+              <span>{i18n.formatMessage({ id: "log.context.window" })}</span>
+              <Select
+                size="small"
+                style={{ width: 140 }}
+                value={windowSeconds}
+                onChange={setWindowSeconds}
+                options={TRACE_WINDOW_OPTIONS.map((seconds) => ({
+                  value: seconds,
+                  label: windowLabel(seconds),
+                }))}
+              />
+            </Space>
+            <Button
+              size="small"
+              icon={<ReloadOutlined />}
+              onClick={() => void fetchTraceLogs()}
+            >
+              {i18n.formatMessage({ id: "log.context.refresh" })}
+            </Button>
+            {data ? (
+              <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                {i18n.formatMessage(
+                  { id: "log.trace.summary" },
+                  {
+                    total: rows.length,
+                    services: services.length,
+                    cost: data.cost,
+                  }
+                )}
+              </Typography.Text>
             ) : null}
-            {rows.map((row, index) => {
-              const level = getContextLevel(row);
-              const stack = getContextStack(row);
-              const service = getTraceService(row);
-              const isAnchor = index === anchorIndex;
-              return (
-                <div
-                  key={index}
-                  ref={isAnchor ? anchorRef : undefined}
-                  className={classNames(contextStyles.row, {
-                    [contextStyles.anchor]: isAnchor,
-                  })}
-                >
-                  <div className={contextStyles.time}>
-                    {formatContextTime(row)}
+          </Space>
+        </div>
+
+        {services.length > 0 ? (
+          <div className={styles.services}>
+            {services.map((service) => (
+              <Tag
+                key={service}
+                color={serviceColor(service)}
+                style={{
+                  cursor: "pointer",
+                  opacity:
+                    serviceFilter && serviceFilter !== service
+                      ? 0.4
+                      : undefined,
+                }}
+                onClick={() =>
+                  setServiceFilter(
+                    serviceFilter === service ? undefined : service
+                  )
+                }
+              >
+                {service}
+              </Tag>
+            ))}
+          </div>
+        ) : null}
+
+        {truncated ? (
+          <Alert
+            type="warning"
+            showIcon
+            banner
+            message={i18n.formatMessage(
+              { id: "log.trace.truncated" },
+              { max: TRACE_LOGS_SIDE_SIZE }
+            )}
+          />
+        ) : null}
+
+        <div className={contextStyles.list}>
+          {!anchor ? (
+            <Empty
+              style={{ marginTop: 80 }}
+              description={i18n.formatMessage({ id: "log.context.noAnchor" })}
+            />
+          ) : (
+            <Spin spinning={loading}>
+              {data && rows.length === 0 ? (
+                <Empty style={{ marginTop: 80 }} />
+              ) : null}
+              {rows.map((row, index) => {
+                const level = getContextLevel(row);
+                const stack = getContextStack(row);
+                const service = getTraceService(row);
+                const isAnchor = index === anchorIndex;
+                if (serviceFilter && service !== serviceFilter) {
+                  return null;
+                }
+                return (
+                  <div
+                    key={index}
+                    ref={isAnchor ? anchorRef : undefined}
+                    className={classNames(contextStyles.row, {
+                      [contextStyles.anchor]: isAnchor,
+                    })}
+                  >
+                    <div className={contextStyles.time}>
+                      {formatContextTime(row)}
+                    </div>
+                    <div className={styles.service}>
+                      {service ? (
+                        <Tooltip title={service}>
+                          <Tag color={serviceColor(service)}>{service}</Tag>
+                        </Tooltip>
+                      ) : null}
+                    </div>
+                    <div className={contextStyles.level}>
+                      {level ? (
+                        <Tag color={getLevelColor(level)}>{level}</Tag>
+                      ) : null}
+                    </div>
+                    <div className={contextStyles.content}>
+                      {isAnchor ? (
+                        <Tag color="orange" className={contextStyles.anchorTag}>
+                          {i18n.formatMessage({ id: "log.context.anchor" })}
+                        </Tag>
+                      ) : null}
+                      <span className={contextStyles.message}>
+                        {getContextMessage(row)}
+                      </span>
+                      {stack ? (
+                        <pre className={contextStyles.stack}>{stack}</pre>
+                      ) : null}
+                    </div>
                   </div>
-                  <div className={styles.service}>
-                    {service ? (
-                      <Tooltip title={service}>
-                        <Tag color={serviceColor(service)}>{service}</Tag>
-                      </Tooltip>
-                    ) : null}
-                  </div>
-                  <div className={contextStyles.level}>
-                    {level ? (
-                      <Tag color={getLevelColor(level)}>{level}</Tag>
-                    ) : null}
-                  </div>
-                  <div className={contextStyles.content}>
-                    {isAnchor ? (
-                      <Tag color="orange" className={contextStyles.anchorTag}>
-                        {i18n.formatMessage({ id: "log.context.anchor" })}
-                      </Tag>
-                    ) : null}
-                    <span className={contextStyles.message}>
-                      {getContextMessage(row)}
-                    </span>
-                    {stack ? (
-                      <pre className={contextStyles.stack}>{stack}</pre>
-                    ) : null}
-                  </div>
-                </div>
-              );
-            })}
-          </Spin>
-        )}
+                );
+              })}
+            </Spin>
+          )}
+        </div>
       </div>
     </Drawer>
   );
@@ -354,6 +435,7 @@ const TraceLog = ({ log }: TraceLogProps) => {
           traceField={trace.field}
           traceId={trace.traceId}
           traceUrl={traceUrl}
+          detailEnabled={config.detailEnabled}
           open={open}
           onClose={() => setOpen(false)}
         />

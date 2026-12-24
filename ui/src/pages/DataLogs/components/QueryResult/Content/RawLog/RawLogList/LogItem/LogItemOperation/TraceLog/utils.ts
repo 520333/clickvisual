@@ -2,6 +2,7 @@
 
 export interface TraceConfig {
   skywalkingUrl: string;
+  detailEnabled: boolean;
   fields: string[];
   ignoreValues: string[];
 }
@@ -11,6 +12,7 @@ export const TRACE_ID_PLACEHOLDER = "{traceId}";
 // Used until /api/v1/trace/config answers (or when it fails). Mirrors the backend defaults.
 export const DEFAULT_TRACE_CONFIG: TraceConfig = {
   skywalkingUrl: "",
+  detailEnabled: false,
   fields: ["trace_id", "traceId", "traceid", "tid", "TID"],
   ignoreValues: ["N/A", "Ignored_Trace"],
 };
@@ -46,6 +48,7 @@ export function normalizeTraceConfig(raw: any): TraceConfig {
   return {
     skywalkingUrl:
       typeof raw?.skywalkingUrl === "string" ? raw.skywalkingUrl.trim() : "",
+    detailEnabled: raw?.detailEnabled === true,
     fields: fields.length ? fields : DEFAULT_TRACE_CONFIG.fields,
     ignoreValues: ignoreValues.length
       ? ignoreValues

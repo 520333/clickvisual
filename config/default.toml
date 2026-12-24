@@ -124,6 +124,12 @@ clickhouseTable = "samples"
 # 日志与链路系统联动。skywalkingUrl 为链路详情地址模板，{traceId} 会被替换为日志里的 trace id；
 # 留空则不显示"在 SkyWalking 中查看"。只接受 http/https 地址。
 skywalkingUrl = ""
+# SkyWalking OAP 的查询地址（不是网页地址），如 http://oap:12800。配置后可直接在日志页查看链路瀑布图；
+# 由后端访问，不会下发给浏览器。留空则不显示。
+skywalkingOapUrl = ""
+# OAP 前面有 Basic Auth 时填写
+skywalkingOapUsername = ""
+skywalkingOapPassword = ""
 # 承载 trace id 的日志字段，按优先级排列（不配置时默认如下）
 # fields = ["trace_id", "traceId", "traceid", "tid", "TID"]
 # 不代表真实链路的占位值（不配置时默认如下）

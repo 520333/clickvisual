@@ -91,14 +91,18 @@ emailAttributePath = "email"
 - 在 Keycloak 中把回调地址设为 `<rootURL>/api/admin/login/generic_oauth`。
 - 用户必须有邮箱，否则无法登录。
 
-### SkyWalking 跳转
+### SkyWalking
 
 ```toml
 [trace]
 skywalkingUrl = "https://skywalking.example.com/layer/general/trace?traceId={traceId}"
+skywalkingOapUrl = "http://oap:12800"
 ```
 
-- 地址必须是 http/https，并包含 `{traceId}`；留空则不显示跳转入口。
+- `skywalkingOapUrl` 是 OAP 的查询地址，配置后可在日志页直接查看链路瀑布图；留空则不显示。需要 ClickVisual 后端能访问到它。
+- 按 SkyWalking 11.0.0 的查询接口实现，较旧的版本可能不支持。
+- 有日志库查看权限的用户可以看到链路经过的所有服务，包括没有日志权限的服务。
+- `skywalkingUrl` 必须是 http/https 地址，并包含 `{traceId}`；留空则不显示跳转入口。
 - 默认依次从 `trace_id`、`traceId`、`traceid`、`tid`、`TID` 字段读取 trace id，可用 `fields` 修改。
 
 其他配置项见 [`config/default.toml`](config/default.toml) 中的注释。

@@ -35,9 +35,36 @@ export interface LogsContextResponse {
   cost: number;
 }
 
+export interface TraceKeyValue {
+  key: string;
+  value: string;
+}
+
+export interface TraceSpan {
+  traceId: string;
+  segmentId: string;
+  spanId: number;
+  parentSpanId: number;
+  refs: { parentSegmentId: string; parentSpanId: number }[] | null;
+  serviceCode: string;
+  serviceInstanceName: string;
+  startTime: number;
+  endTime: number;
+  endpointName: string;
+  type: string;
+  peer: string;
+  component: string;
+  isError: boolean;
+  layer: string;
+  tags: TraceKeyValue[] | null;
+  logs: { time: number; data: TraceKeyValue[] | null }[] | null;
+}
+
 export interface TraceConfigResponse {
   // trace detail url template with a {traceId} placeholder; empty when not configured
   skywalkingUrl: string;
+  // whether the trace itself can be shown here (an OAP address is configured)
+  detailEnabled: boolean;
   // log fields that carry the trace id, in priority order
   fields: string[];
   // placeholder values that are not real traces
@@ -324,6 +351,21 @@ export default {
       process.env.PUBLIC_PATH + `api/v1/trace/config`,
       {
         method: "GET",
+        skipErrorHandler: true,
+      }
+    );
+  },
+
+  // The spans of one trace, read from SkyWalking by the backend
+  async getTraceDetail(
+    tableId: number,
+    params: { traceId: string; anchor?: string }
+  ) {
+    return request<API.Res<{ spans: TraceSpan[] }>>(
+      process.env.PUBLIC_PATH + `api/v1/tables/${tableId}/trace`,
+      {
+        method: "GET",
+        params,
         skipErrorHandler: true,
       }
     );

@@ -40,6 +40,7 @@ func loadTraceConfig() view.RespTraceConfig {
 	}
 	return view.RespTraceConfig{
 		SkywalkingURL: sanitizeTraceURLTemplate(econf.GetString("trace.skywalkingUrl")),
+		DetailEnabled: loadSkywalkingConfig().Enabled(),
 		Fields:        fields,
 		IgnoreValues:  ignoreValues,
 	}

@@ -85,6 +85,7 @@ func v1(r *gin.RouterGroup) {
 	r.PATCH("/tables/:id", core.Handle(base.TableUpdate))
 	r.GET("/tables/:id/logs", core.Handle(base.TableLogs))
 	r.GET("/tables/:id/logs/context", core.Handle(base.TableLogsContext))
+	r.GET("/tables/:id/trace", core.Handle(base.TraceDetail))
 	r.GET("/trace/config", core.Handle(base.TraceConfig))
 	r.DELETE("/tables/:id", core.Handle(base.TableDelete))
 	r.GET("/tables/:id/charts", core.Handle(base.TableCharts))
