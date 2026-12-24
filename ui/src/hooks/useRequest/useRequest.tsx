@@ -1,6 +1,7 @@
 import { formatMessage } from "@@/plugin-locale/localeExports";
 import { CopyOutlined } from "@ant-design/icons";
 import { useDebounceFn } from "ahooks";
+import { FONT_TOKENS } from "@/config/theme";
 import { Button, ConfigProvider, message, notification } from "antd";
 import copy from "copy-to-clipboard";
 import { useEffect, useState } from "react";
@@ -220,6 +221,7 @@ function useRequest<R = any, P extends any[] = any>(
         <ConfigProvider
           theme={{
             token: {
+              ...FONT_TOKENS,
               colorPrimary: "#ee722f",
             },
           }}

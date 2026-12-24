@@ -1,7 +1,29 @@
 @import (reference) "./styles/var.less";
 
-// 设计系统字体：Fira Sans 适配数据/看板，中文回退到系统字体
-// 注意：字体通过 plugin.ts 以 <link> 标签加载，避免 less 编译时请求外部资源导致 Docker 构建失败
+// 全站只用系统自带字体，内网也能正常显示。antd 组件通过 config/theme.ts 引用同样的变量
+:root {
+  --cv-font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  // 日志、JSON、SQL
+  --cv-font-code: "Cascadia Mono", Consolas, Menlo, "SFMono-Regular",
+    "Liberation Mono", "PingFang SC", "Microsoft YaHei", "Noto Sans SC",
+    monospace;
+}
+
+body,
+// 通过静态方法打开的弹窗和提示不在 ConfigProvider 内
+.ant-message.ant-message,
+.ant-modal.ant-modal,
+.ant-notification.ant-notification {
+  font-family: var(--cv-font-ui);
+}
+
+pre,
+code,
+.CodeMirror.CodeMirror,
+.CodeMirror-hints.CodeMirror-hints {
+  font-family: var(--cv-font-code);
+}
 
 html,
 body,
@@ -17,8 +39,7 @@ body,
   color: @font-color;
   font-size: 16px;
   line-height: 1.6;
-  font-family: "Fira Sans", -apple-system, BlinkMacSystemFont, "PingFang SC",
-    "Helvetica Neue", "Microsoft YaHei", "微软雅黑", sans-serif;
+  font-family: var(--cv-font-ui);
 }
 
 .ant-layout {

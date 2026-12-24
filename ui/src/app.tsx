@@ -1,11 +1,13 @@
 import Footer from "@/components/Footer";
 import RightContent from "@/components/RightContent";
 import { AVOID_CLOSE_ROUTING, LOGIN_PATH } from "@/config/config";
+import { FONT_TOKENS } from "@/config/theme";
 import { AccountMenus } from "@/services/menu";
 import { FetchCurrentUserInfo } from "@/services/users";
 import * as Icon from "@ant-design/icons/lib/icons";
 import type { MenuDataItem, ProSettings } from "@ant-design/pro-layout";
 import { Navigate } from "@umijs/max";
+import { ConfigProvider } from "antd";
 import React from "react";
 import { history, IRoute } from "umi";
 import defaultSettings from "../config/defaultSettings";
@@ -74,6 +76,13 @@ export async function getInitialState(): Promise<InitialStateType | undefined> {
     settings: defaultSettings,
     currentUser,
   };
+}
+
+// 包住包括顶栏在内的整个页面，各布局里的主题会继承这里的字体
+export function rootContainer(container: React.ReactNode) {
+  return (
+    <ConfigProvider theme={{ token: FONT_TOKENS }}>{container}</ConfigProvider>
+  );
 }
 
 export const layout = ({
