@@ -1,4 +1,8 @@
-import api, { AIAnalyzeEvidence, AIAnalyzeResult } from "@/services/dataLogs";
+import api, {
+  AIAnalyzeEvidence,
+  AIAnalyzeResult,
+  AILogHistory,
+} from "@/services/dataLogs";
 import { ExperimentOutlined } from "@ant-design/icons";
 import { Alert, Button, Space, Spin, Tag, Typography } from "antd";
 import moment from "moment";
@@ -94,6 +98,41 @@ const AIAnalysis = ({
       </div>
     ) : null;
 
+  const history = (data: AILogHistory) => {
+    const time = (sec: number) => moment.unix(sec).format("MM-DD HH:mm:ss");
+    const text = (id: string, values: Record<string, string | number>) =>
+      i18n.formatMessage({ id: `log.ai.history.${id}` }, values);
+    const lines = [
+      text("total", {
+        start: time(data.start),
+        end: time(data.end),
+        total: data.total,
+        first: time(data.first),
+      }),
+      text("recent", { hour: data.lastHour, day: data.lastDay }) +
+        (data.hasYesterday ? text("yesterday", { count: data.yesterday }) : ""),
+      text("after", { end: time(data.end), count: data.after }),
+      ...data.groups.map(
+        (group) =>
+          `${group.field}: ` +
+          group.items.map((item) => `${item.value} (${item.count})`).join(", ")
+      ),
+    ];
+    return (
+      <div className={styles.aiSection}>
+        <b>{i18n.formatMessage({ id: "log.ai.history" })}</b>
+        <ul>
+          {lines.map((item, index) => (
+            <li key={index}>{item}</li>
+          ))}
+        </ul>
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          {text("match", { text: data.contains.join(" | ") })}
+        </Typography.Text>
+      </div>
+    );
+  };
+
   return (
     <div className={styles.ai}>
       <Space wrap size={12}>
@@ -157,6 +196,7 @@ const AIAnalysis = ({
                   ))}
                 </div>
               ) : null}
+              {result.history ? history(result.history) : null}
               {list("log.ai.suggestions", result.suggestions)}
               {list("log.ai.unknowns", result.unknowns)}
               <Typography.Text type="secondary" style={{ fontSize: 12 }}>

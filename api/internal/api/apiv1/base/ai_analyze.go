@@ -1,6 +1,7 @@
 package base
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -31,6 +32,11 @@ const (
 	analyzeTraceWindow    = 1800
 	analyzeSingleSideSize = 30
 	analyzeSingleWindow   = 300
+
+	// 历史统计先查 7 天，超时再查 25 小时（刚好包含昨天同一小时）
+	historyLongSpan     = 7 * 24 * time.Hour
+	historyShortSpan    = 25 * time.Hour
+	historyQueryTimeout = 8 * time.Second
 )
 
 var analyzeGuard = ai.NewAnalyzeGuard()
@@ -127,6 +133,13 @@ func collectAnalyzeInput(c *core.Context, tableInfo *db.BaseTable, req view.ReqA
 	input.IsTarget = func(log map[string]interface{}) bool {
 		return ai.LogTime(log) == req.Anchor && (req.Message == "" || ai.LogMessage(log) == req.Message)
 	}
+	if tableInfo.CreateType == constx.TableCreateTypeExist {
+		input.RawField = tableInfo.RawLogField
+	}
+	historyDone := make(chan *view.LogHistory, 1)
+	go func(input ai.AnalyzeInput) {
+		historyDone <- analyzeHistory(c.Request.Context(), tableInfo, input)
+	}(input)
 	if conf := LoadSkywalkingConfig(); req.IsTrace && conf.Enabled() {
 		at, errAnchor := clickhouse.ParseContextAnchor(req.Anchor, tableInfo.TimeFieldType)
 		if errAnchor != nil {
@@ -139,10 +152,70 @@ func collectAnalyzeInput(c *core.Context, tableInfo *db.BaseTable, req view.ReqA
 		}
 		input.Spans = spans
 	}
+	input.History = <-historyDone
 	if logsErr != nil && len(input.Spans) == 0 {
 		return input, logsErr
 	}
 	return input, nil
+}
+
+type logHistoryGetter interface {
+	LogHistory(ctx context.Context, param view.ReqQuery, req view.ReqLogHistory) (*view.LogHistory, error)
+}
+
+// analyzeHistory 统计同类日志的历史情况，失败时返回 nil，不影响分析
+func analyzeHistory(ctx context.Context, tableInfo *db.BaseTable, input ai.AnalyzeInput) (res *view.LogHistory) {
+	defer func() {
+		// 在单独的 goroutine 里运行，panic 会让整个进程退出
+		if r := recover(); r != nil {
+			elog.Error("AIAnalyze", elog.String("step", "history"), elog.Any("panic", r))
+			res = nil
+		}
+	}()
+	similar, ok := ai.SimilarLogs(input)
+	if !ok {
+		return nil
+	}
+	param := contextParam(tableInfo)
+	at, err := clickhouse.ParseContextAnchor(similar.Time, tableInfo.TimeFieldType)
+	if err != nil {
+		return nil
+	}
+	op, err := service.InstanceManager.Load(tableInfo.Database.Iid)
+	if err != nil {
+		return nil
+	}
+	getter, ok := op.(logHistoryGetter)
+	if !ok {
+		return nil
+	}
+	for _, span := range historySpans(econf.GetInt64("app.queryLimitHours")) {
+		queryCtx, cancel := context.WithTimeout(ctx, historyQueryTimeout)
+		res, err = getter.LogHistory(queryCtx, param, view.ReqLogHistory{
+			At: at, Span: span, Column: similar.Column, Contains: similar.Contains, GroupBy: similar.GroupBy,
+		})
+		cancel()
+		if err == nil {
+			return res
+		}
+		elog.Warn("AIAnalyze", elog.String("step", "history"), elog.Int("tid", tableInfo.ID), elog.FieldErr(err))
+	}
+	return nil
+}
+
+// historySpans 不超过系统限制的查询时长
+func historySpans(limitHours int64) []time.Duration {
+	spans := make([]time.Duration, 0, 2)
+	for _, span := range []time.Duration{historyLongSpan, historyShortSpan} {
+		// 还会查之后的 1 小时
+		if limit := time.Duration(limitHours)*time.Hour - time.Hour; limitHours > 0 && span > limit {
+			span = limit
+		}
+		if span >= time.Hour && (len(spans) == 0 || span < spans[len(spans)-1]) {
+			spans = append(spans, span)
+		}
+	}
+	return spans
 }
 
 func analyzeLogs(tableInfo *db.BaseTable, req view.ReqLogsContext) ([]map[string]interface{}, error) {
@@ -155,16 +228,7 @@ func analyzeLogs(tableInfo *db.BaseTable, req view.ReqLogsContext) ([]map[string
 
 // QueryContextLogs 按时间顺序返回某个时间点前后的日志，op 是日志库所在的数据源
 func QueryContextLogs(op interface{}, tableInfo *db.BaseTable, req view.ReqLogsContext) ([]map[string]interface{}, error) {
-	param := view.ReqQuery{
-		Tid:           tableInfo.ID,
-		Database:      tableInfo.Database.Name,
-		Table:         tableInfo.Name,
-		TimeField:     db.TimeFieldSecond,
-		TimeFieldType: tableInfo.TimeFieldType,
-	}
-	if tableInfo.CreateType == constx.TableCreateTypeExist && tableInfo.TimeField != "" {
-		param.TimeField = tableInfo.TimeField
-	}
+	param := contextParam(tableInfo)
 	getter, ok := op.(logsContextGetter)
 	if !ok {
 		return nil, errors.New("the datasource of this log library does not support log context")
@@ -183,4 +247,18 @@ func QueryContextLogs(op interface{}, tableInfo *db.BaseTable, req view.ReqLogsC
 	decoder.UseNumber()
 	err = decoder.Decode(&logs)
 	return logs, err
+}
+
+func contextParam(tableInfo *db.BaseTable) view.ReqQuery {
+	param := view.ReqQuery{
+		Tid:           tableInfo.ID,
+		Database:      tableInfo.Database.Name,
+		Table:         tableInfo.Name,
+		TimeField:     db.TimeFieldSecond,
+		TimeFieldType: tableInfo.TimeFieldType,
+	}
+	if tableInfo.CreateType == constx.TableCreateTypeExist && tableInfo.TimeField != "" {
+		param.TimeField = tableInfo.TimeField
+	}
+	return param
 }

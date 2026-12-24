@@ -47,6 +47,23 @@ export interface AIAnalyzeEvidence {
   spanKey: string;
 }
 
+// counts of logs reporting the same problem, times are unix seconds
+export interface AILogHistory {
+  contains: string[];
+  start: number;
+  end: number;
+  at: number;
+  total: number;
+  first: number;
+  last: number;
+  lastHour: number;
+  lastDay: number;
+  yesterday: number;
+  hasYesterday: boolean;
+  after: number;
+  groups: { field: string; items: { value: string; count: number }[] }[];
+}
+
 export interface AIAnalyzeResult {
   conclusion: string;
   confidence: "high" | "medium" | "low";
@@ -57,6 +74,7 @@ export interface AIAnalyzeResult {
   logCount: number;
   spanCount: number;
   cached: boolean;
+  history: AILogHistory | null;
 }
 
 export interface TraceKeyValue {
