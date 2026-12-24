@@ -8,6 +8,7 @@ import (
 
 	"github.com/clickvisual/clickvisual/api/internal/pkg/component/core"
 	"github.com/clickvisual/clickvisual/api/internal/pkg/model/view"
+	"github.com/clickvisual/clickvisual/api/internal/service/ai"
 )
 
 // TraceIdPlaceholder 链路地址模板中的 trace id 占位符
@@ -26,7 +27,9 @@ var (
 // @Success      200 {object} core.Res{data=view.RespTraceConfig}
 // @Router       /api/v1/trace/config [get]
 func TraceConfig(c *core.Context) {
-	c.JSONOK(loadTraceConfig())
+	res := loadTraceConfig()
+	res.AIEnabled = ai.Enabled()
+	c.JSONOK(res)
 }
 
 func loadTraceConfig() view.RespTraceConfig {

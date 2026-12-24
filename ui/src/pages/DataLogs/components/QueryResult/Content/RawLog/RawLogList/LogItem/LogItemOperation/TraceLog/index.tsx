@@ -7,11 +7,17 @@ import {
   getContextMessage,
   getContextStack,
   getLevelColor,
+  getLogText,
   isAnchorLog,
+  isErrorLog,
 } from "@/pages/DataLogs/components/QueryResult/Content/RawLog/RawLogList/LogItem/LogItemOperation/ContextLog/utils";
-import api, { LogsContextResponse } from "@/services/dataLogs";
+import api, {
+  AIAnalyzeEvidence,
+  LogsContextResponse,
+} from "@/services/dataLogs";
 import {
   ApartmentOutlined,
+  ExperimentOutlined,
   ExportOutlined,
   ReloadOutlined,
 } from "@ant-design/icons";
@@ -40,6 +46,7 @@ import {
   useState,
 } from "react";
 import { useIntl } from "umi";
+import AIAnalysis from "./AIAnalysis";
 import styles from "./index.less";
 import { findLogService } from "./spanTree";
 import SpanWaterfall from "./SpanWaterfall";
@@ -72,6 +79,8 @@ const TraceLogDrawer = ({
   traceId,
   traceUrl,
   detailEnabled,
+  aiEnabled,
+  initialTab,
   open,
   onClose,
 }: {
@@ -80,6 +89,8 @@ const TraceLogDrawer = ({
   traceId: string;
   traceUrl: string;
   detailEnabled: boolean;
+  aiEnabled: boolean;
+  initialTab: string;
   open: boolean;
   onClose: () => void;
 }) => {
@@ -92,9 +103,13 @@ const TraceLogDrawer = ({
     useState<number>(TRACE_DEFAULT_WINDOW);
   const [data, setData] = useState<LogsContextResponse>();
   const [loading, setLoading] = useState<boolean>(false);
-  const [tab, setTab] = useState<string>(detailEnabled ? "trace" : "logs");
+  const [tab, setTab] = useState<string>(initialTab);
+  const [focusSpan, setFocusSpan] = useState<{ key: string }>();
+  // row opened from the evidence of the AI analysis
+  const [focusIndex, setFocusIndex] = useState<number>();
   const [serviceFilter, setServiceFilter] = useState<string>();
   const anchorRef = useRef<HTMLDivElement>(null);
+  const focusRef = useRef<HTMLDivElement>(null);
   const requestSeqRef = useRef<number>(0);
 
   // All logs of one trace around the opened log: the context query scoped by the trace id field.
@@ -118,6 +133,7 @@ const TraceLogDrawer = ({
       }
       if (res?.code === 0) {
         setData(res.data);
+        setFocusIndex(undefined);
       } else {
         message.error(res?.msg || "request failed");
       }
@@ -158,9 +174,40 @@ const TraceLogDrawer = ({
 
   useLayoutEffect(() => {
     if (data) {
-      anchorRef.current?.scrollIntoView({ block: "center" });
+      (focusRef.current ?? anchorRef.current)?.scrollIntoView({
+        block: "center",
+      });
     }
-  }, [data, tab]);
+  }, [data, tab, focusIndex]);
+
+  const openEvidence = (evidence: AIAnalyzeEvidence) => {
+    if (evidence.type === "span") {
+      setFocusSpan({ key: evidence.spanKey });
+      setTab("trace");
+      return;
+    }
+    const sameTime = rows
+      .map((row, index) => ({ row, index }))
+      .filter(({ row }) => getContextAnchor(row) === evidence.time);
+    // several logs can share a time, the summary starts with the message
+    const found =
+      sameTime.find(({ row }) =>
+        evidence.summary.startsWith(getContextMessage(row).slice(0, 40))
+      ) ?? sameTime[0];
+    if (!found) {
+      message.info(i18n.formatMessage({ id: "log.ai.evidenceNotFound" }));
+      return;
+    }
+    setServiceFilter(undefined);
+    setFocusIndex(found.index);
+    setTab("logs");
+  };
+
+  const tabs = [
+    ...(detailEnabled ? ["trace"] : []),
+    "logs",
+    ...(aiEnabled ? ["ai"] : []),
+  ];
 
   const showServiceLogs = (serviceCode: string) => {
     const service = findLogService(serviceCode, services);
@@ -200,21 +247,17 @@ const TraceLogDrawer = ({
           {i18n.formatMessage({
             id: detailEnabled ? "log.trace.titleWithDetail" : "log.trace.title",
           })}
-          {detailEnabled ? (
+          {tabs.length > 1 ? (
             <Segmented
               size="small"
               value={tab}
               onChange={(value) => setTab(String(value))}
-              options={[
-                {
-                  value: "trace",
-                  label: i18n.formatMessage({ id: "log.trace.tab.trace" }),
-                },
-                {
-                  value: "logs",
-                  label: i18n.formatMessage({ id: "log.trace.tab.logs" }),
-                },
-              ]}
+              options={tabs.map((item) => ({
+                value: item,
+                label: i18n.formatMessage({
+                  id: item === "ai" ? "log.ai.title" : `log.trace.tab.${item}`,
+                }),
+              }))}
             />
           ) : null}
         </Space>
@@ -250,6 +293,23 @@ const TraceLogDrawer = ({
             traceId={traceId}
             anchor={anchor}
             onShowServiceLogs={showServiceLogs}
+            focus={focusSpan}
+          />
+        </div>
+      ) : null}
+      {aiEnabled && tableId && anchor ? (
+        <div
+          className={styles.pane}
+          style={{ display: tab === "ai" ? undefined : "none" }}
+        >
+          <AIAnalysis
+            tableId={tableId}
+            anchor={anchor}
+            message={getLogText(log)}
+            field={traceField}
+            value={traceId}
+            isTrace
+            onOpenEvidence={openEvidence}
           />
         </div>
       ) : null}
@@ -359,9 +419,15 @@ const TraceLogDrawer = ({
                 return (
                   <div
                     key={index}
-                    ref={isAnchor ? anchorRef : undefined}
+                    ref={
+                      index === focusIndex
+                        ? focusRef
+                        : isAnchor
+                        ? anchorRef
+                        : undefined
+                    }
                     className={classNames(contextStyles.row, {
-                      [contextStyles.anchor]: isAnchor,
+                      [contextStyles.anchor]: isAnchor || index === focusIndex,
                     })}
                   >
                     <div className={contextStyles.time}>
@@ -411,7 +477,8 @@ interface TraceLogProps {
 const TraceLog = ({ log }: TraceLogProps) => {
   const i18n = useIntl();
   const config = useTraceConfig();
-  const [open, setOpen] = useState<boolean>(false);
+  // the tab to open the drawer with, undefined while it is closed
+  const [openTab, setOpenTab] = useState<string>();
   const trace = useMemo(() => getTraceField(log, config), [log, config]);
   if (!trace) {
     return null;
@@ -419,7 +486,10 @@ const TraceLog = ({ log }: TraceLogProps) => {
   const traceUrl = buildTraceUrl(config.skywalkingUrl, trace.traceId);
   return (
     <>
-      <div className={logItemStyles.icon} onClick={() => setOpen(true)}>
+      <div
+        className={logItemStyles.icon}
+        onClick={() => setOpenTab(config.detailEnabled ? "trace" : "logs")}
+      >
         <Tooltip
           title={i18n.formatMessage({ id: "log.item.trace" })}
           overlayInnerStyle={{ fontSize: 12 }}
@@ -429,15 +499,29 @@ const TraceLog = ({ log }: TraceLogProps) => {
           </a>
         </Tooltip>
       </div>
-      {open ? (
+      {config.aiEnabled && isErrorLog(log) ? (
+        <div className={logItemStyles.icon} onClick={() => setOpenTab("ai")}>
+          <Tooltip
+            title={i18n.formatMessage({ id: "log.ai.title" })}
+            overlayInnerStyle={{ fontSize: 12 }}
+          >
+            <a>
+              <ExperimentOutlined />
+            </a>
+          </Tooltip>
+        </div>
+      ) : null}
+      {openTab ? (
         <TraceLogDrawer
           log={log}
           traceField={trace.field}
           traceId={trace.traceId}
           traceUrl={traceUrl}
           detailEnabled={config.detailEnabled}
-          open={open}
-          onClose={() => setOpen(false)}
+          aiEnabled={config.aiEnabled}
+          initialTab={openTab}
+          open
+          onClose={() => setOpenTab(undefined)}
         />
       ) : null}
     </>

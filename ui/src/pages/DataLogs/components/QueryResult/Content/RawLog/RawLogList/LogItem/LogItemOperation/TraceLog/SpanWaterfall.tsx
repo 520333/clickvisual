@@ -50,6 +50,8 @@ interface SpanWaterfallProps {
   traceId: string;
   anchor?: string;
   onShowServiceLogs: (serviceCode: string) => void;
+  // span to open and scroll to; a new object repeats the jump
+  focus?: { key: string };
 }
 
 /** The calls of one trace on a time axis, read from SkyWalking through the backend. */
@@ -58,6 +60,7 @@ const SpanWaterfall = ({
   traceId,
   anchor,
   onShowServiceLogs,
+  focus,
 }: SpanWaterfallProps) => {
   const i18n = useIntl();
   const [spans, setSpans] = useState<TraceSpan[]>();
@@ -66,6 +69,7 @@ const SpanWaterfall = ({
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [opened, setOpened] = useState<string>();
   const requestSeqRef = useRef<number>(0);
+  const openedRef = useRef<HTMLDivElement>(null);
 
   const fetchTrace = useCallback(async () => {
     const seq = ++requestSeqRef.current;
@@ -97,6 +101,19 @@ const SpanWaterfall = ({
       requestSeqRef.current++;
     };
   }, [fetchTrace]);
+
+  useEffect(() => {
+    if (focus) {
+      setCollapsed(new Set());
+      setOpened(focus.key);
+    }
+  }, [focus]);
+
+  useEffect(() => {
+    if (focus && opened === focus.key) {
+      openedRef.current?.scrollIntoView({ block: "center" });
+    }
+  }, [focus, opened]);
 
   const summary = useMemo(() => summarizeSpans(spans ?? []), [spans]);
   const allRows = useMemo(() => buildSpanRows(spans ?? []), [spans]);
@@ -178,7 +195,7 @@ const SpanWaterfall = ({
               ];
             const name = span.endpointName || span.peer || span.type;
             return (
-              <div key={key}>
+              <div key={key} ref={opened === key ? openedRef : undefined}>
                 <div
                   className={styles.span}
                   onClick={() => setOpened(opened === key ? undefined : key)}

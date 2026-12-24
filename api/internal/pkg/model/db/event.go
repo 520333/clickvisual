@@ -39,6 +39,7 @@ const (
 	OpnTablesIndexUpdate    = "opn_tables_index_update"
 	OpnTablesLogsQuery      = "opn_tables_logs_query"
 	OpnTablesLogsQueryFail  = "opn_tables_logs_query_fail"
+	OpnTablesAIAnalyze      = "opn_tables_ai_analyze"
 	OpnDatabasesDelete      = "opn_databases_delete"
 	OpnDatabasesCreate      = "opn_databases_create"
 	OpnDatabasesUpdate      = "opn_databases_update"
@@ -109,6 +110,7 @@ var OperationMap = map[string]string{
 	OpnTablesIndexUpdate:    "table analysis field updates",
 	OpnTablesLogsQuery:      "log query",
 	OpnTablesLogsQueryFail:  "log query failed",
+	OpnTablesAIAnalyze:      "AI log analysis",
 	OpnDatabasesDelete:      "database delete",
 	OpnDatabasesCreate:      "database create",
 	OpnDatabasesUpdate:      "database update",
@@ -201,6 +203,7 @@ var (
 			OpnTablesIndexUpdate,
 			OpnTablesLogsQuery,
 			OpnTablesLogsQueryFail,
+			OpnTablesAIAnalyze,
 			OpnDatabasesDelete,
 			OpnDatabasesCreate,
 			OpnDatabasesUpdate,

@@ -18,6 +18,7 @@ type ProviderConfig struct {
 	TimeoutSeconds     int
 	DefaultTemperature float64
 	DefaultMaxTokens   int
+	MaxInputBytes      int
 }
 
 type Message struct {

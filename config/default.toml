@@ -134,3 +134,8 @@ skywalkingOapPassword = ""
 # fields = ["trace_id", "traceId", "traceid", "tid", "TID"]
 # 不代表真实链路的占位值（不配置时默认如下）
 # ignoreValues = ["N/A", "Ignored_Trace"]
+
+[aiAnalyze]
+# AI 分析日志时额外的脱敏规则（正则表达式，Go RE2 语法），匹配到的内容会被替换后再发给模型。
+# 手机号、身份证、银行卡、邮箱、密码、token 等已内置。例如 ['\b10\.\d+\.\d+\.\d+\b'] 可隐藏内网 IP。
+redactPatterns = []

@@ -35,6 +35,30 @@ export interface LogsContextResponse {
   cost: number;
 }
 
+export interface AIAnalyzeEvidence {
+  id: string;
+  type: "log" | "span";
+  reason: string;
+  time: string;
+  service: string;
+  level: string;
+  summary: string;
+  // segmentId:spanId, spans only
+  spanKey: string;
+}
+
+export interface AIAnalyzeResult {
+  conclusion: string;
+  confidence: "high" | "medium" | "low";
+  evidence: AIAnalyzeEvidence[];
+  suggestions: string[];
+  unknowns: string[];
+  model: string;
+  logCount: number;
+  spanCount: number;
+  cached: boolean;
+}
+
 export interface TraceKeyValue {
   key: string;
   value: string;
@@ -65,6 +89,8 @@ export interface TraceConfigResponse {
   skywalkingUrl: string;
   // whether the trace itself can be shown here (an OAP address is configured)
   detailEnabled: boolean;
+  // whether an AI model is configured
+  aiEnabled: boolean;
   // log fields that carry the trace id, in priority order
   fields: string[];
   // placeholder values that are not real traces
@@ -351,6 +377,29 @@ export default {
       process.env.PUBLIC_PATH + `api/v1/trace/config`,
       {
         method: "GET",
+        skipErrorHandler: true,
+      }
+    );
+  },
+
+  // Likely cause of an error log or a failed trace, worked out by the configured AI model
+  async analyzeLog(
+    tableId: number,
+    data: {
+      anchor: string;
+      message: string;
+      field: string;
+      value: string;
+      isTrace: boolean;
+      refresh: boolean;
+    }
+  ) {
+    return request<API.Res<AIAnalyzeResult>>(
+      process.env.PUBLIC_PATH + `api/v1/tables/${tableId}/ai-analyze`,
+      {
+        method: "POST",
+        data,
+        timeout: 180000,
         skipErrorHandler: true,
       }
     );

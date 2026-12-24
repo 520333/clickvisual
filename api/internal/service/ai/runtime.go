@@ -29,7 +29,20 @@ func LoadRuntimeConfig() (ProviderConfig, error) {
 		TimeoutSeconds:     current.TimeoutSeconds,
 		DefaultTemperature: current.DefaultTemperature,
 		DefaultMaxTokens:   current.DefaultMaxTokens,
+		MaxInputBytes:      current.MaxInputBytes,
 	}, nil
+}
+
+// loadEnabledConfig also requires the parts a request cannot do without
+func loadEnabledConfig() (ProviderConfig, error) {
+	cfg, err := LoadRuntimeConfig()
+	if err != nil {
+		return ProviderConfig{}, err
+	}
+	if cfg.APIKey == "" || cfg.Model == "" {
+		return ProviderConfig{}, fmt.Errorf("ai setting is incomplete")
+	}
+	return cfg, nil
 }
 
 func CompleteText(ctx context.Context, messages []Message, options CompletionOptions) (string, error) {

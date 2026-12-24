@@ -63,6 +63,8 @@ type RespTraceConfig struct {
 	SkywalkingURL string `json:"skywalkingUrl"`
 	// DetailEnabled 是否可以在本系统内查看链路详情（已配置 OAP 地址）
 	DetailEnabled bool `json:"detailEnabled"`
+	// AIEnabled 是否可以使用 AI 分析
+	AIEnabled bool `json:"aiEnabled"`
 	// Fields 承载 trace id 的日志字段，按优先级排列
 	Fields []string `json:"fields"`
 	// IgnoreValues 不代表真实链路的占位值

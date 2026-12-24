@@ -92,6 +92,26 @@ function firstText(log: Record<string, any>, keys: string[]) {
   return "";
 }
 
+/** The main text field of a log, "" when it has none of the usual ones. */
+export function getLogText(log: Record<string, any>) {
+  return firstText(log, MESSAGE_FIELDS);
+}
+
+/** Whether a log reports a failure: by its level, or by its content when it has no level. */
+export function isErrorLog(log: Record<string, any> | undefined) {
+  if (!log) {
+    return false;
+  }
+  const level = getContextLevel(log);
+  if (level) {
+    return /fatal|panic|crit|err/i.test(level);
+  }
+  return (
+    getContextStack(log) !== "" ||
+    /\b(error|fatal|panic)\b|exception/i.test(getContextMessage(log))
+  );
+}
+
 export function getContextMessage(log: Record<string, any>) {
   const message = firstText(log, MESSAGE_FIELDS);
   if (message) {

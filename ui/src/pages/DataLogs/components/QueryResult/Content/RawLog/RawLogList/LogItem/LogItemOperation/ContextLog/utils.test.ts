@@ -9,6 +9,7 @@ const {
   getContextStack,
   getLevelColor,
   isAnchorLog,
+  isErrorLog,
 } = require("./utils.ts");
 
 const appLog = {
@@ -112,4 +113,15 @@ ctxTest("anchor matching needs the same time and message", () => {
     ),
     false
   );
+});
+
+ctxTest("isErrorLog trusts the level and falls back to the content", () => {
+  ctxAssert.equal(isErrorLog(appLog), true);
+  ctxAssert.equal(
+    isErrorLog({ level: "INFO", message: "error count 0" }),
+    false
+  );
+  ctxAssert.equal(isErrorLog({ message: "java.lang.RuntimeException" }), true);
+  ctxAssert.equal(isErrorLog({ message: "order terror" }), false);
+  ctxAssert.equal(isErrorLog(undefined), false);
 });
