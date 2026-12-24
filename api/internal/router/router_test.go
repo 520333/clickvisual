@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gotomicro/ego/core/econf"
@@ -218,6 +219,40 @@ func TestMCPRoutes(t *testing.T) {
 	for _, method := range []string{http.MethodPost, http.MethodGet, http.MethodDelete} {
 		if !routes[routeKey{method: method, path: "/sub/api/mcp"}] {
 			t.Fatalf("expected route %s /sub/api/mcp", method)
+		}
+	}
+}
+
+func TestStaticCacheHeaders(t *testing.T) {
+	econf.Reset()
+	t.Cleanup(econf.Reset)
+	econf.Set("server.http.maxAge", 86400)
+	gin.SetMode(gin.TestMode)
+	files := http.FS(fstest.MapFS{
+		"index.html":       {Data: []byte("home")},
+		"share/index.html": {Data: []byte("share")},
+		"query/index.html": {Data: []byte("query")},
+		"umi.0dc277dc.js":  {Data: []byte("js")},
+	})
+	r := gin.New()
+	r.NoRoute(core.Handle(func(c *core.Context) { serveStatic(c, c.Request.URL.Path, files) }))
+	for path, want := range map[string]string{
+		"/":                "no-cache",
+		"/query/":          "no-cache",
+		"/query":           "no-cache",
+		"/unknown":         "no-cache",
+		"/umi.0dc277dc.js": "public, max-age=86400",
+		"/umi.01d.js":      "no-cache",
+	} {
+		resp := httptest.NewRecorder()
+		r.ServeHTTP(resp, httptest.NewRequest(http.MethodGet, path, nil))
+		got := resp.Header().Get("Cache-Control")
+		// newer Go versions drop the header from error pages, which are not kept without it
+		if got != want && !(resp.Code == http.StatusNotFound && got == "") {
+			t.Errorf("%s: status %d, Cache-Control %q, want %q", path, resp.Code, got, want)
+		}
+		if resp.Header().Get("Expires") != "" {
+			t.Errorf("%s: unexpected Expires", path)
 		}
 	}
 }

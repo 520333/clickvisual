@@ -60,6 +60,8 @@ func serveIndex(c *core.Context, requestPath string) bool {
 	if err != nil {
 		return false
 	}
+	// also reached for files that do not exist, the page must not be kept in either case
+	c.Header("Cache-Control", "no-cache")
 	writeResponse(c, "index.html", rewriteIndexAssetPaths(data, requestPath))
 	return true
 }

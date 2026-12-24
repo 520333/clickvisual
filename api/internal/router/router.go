@@ -3,8 +3,8 @@ package router
 import (
 	"fmt"
 	"net/http"
+	"path"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gotomicro/ego/core/econf"
@@ -40,18 +40,7 @@ func GetServerRouter() *egin.Component {
 			c.JSONE(http.StatusNotFound, "", nil)
 			return
 		}
-		maxAge := econf.GetInt("server.http.maxAge")
-		if maxAge == 0 {
-			maxAge = 31536000
-		}
-		path := strings.Replace(c.Request.URL.Path, appSubUrl, "", 1)
-		c.Header("Cache-Control", fmt.Sprintf("public, max-age=%d, public", maxAge))
-		c.Header("Expires", time.Now().AddDate(1, 0, 0).Format("Mon, 01 Jan 2006 00:00:00 GMT"))
-		if isV2Asset(path) {
-			v2dist.Serve(c, path)
-			return
-		}
-		c.FileFromFS(path, r.HTTPEmbedFs())
+		serveStatic(c, strings.Replace(c.Request.URL.Path, appSubUrl, "", 1), r.HTTPEmbedFs())
 	}))
 	apiPrefix := ""
 	if serveFromSubPath {
@@ -98,6 +87,45 @@ func GetAgentRouter() *egin.Component {
 	g.GET("/api/v1/search", core.Handle(k8sAgent.Search))
 	g.GET("/api/v1/charts", core.Handle(k8sAgent.Charts))
 	return g
+}
+
+// serveStatic lets browsers keep scripts and styles, but never the pages that name them: a kept
+// page would go on loading the scripts of an old version after an update.
+func serveStatic(c *core.Context, file string, files http.FileSystem) {
+	ext := path.Ext(file)
+	cacheable := ext != "" && ext != ".html"
+	if isV2Asset(file) {
+		if cacheable {
+			// falls back to the page for unknown files, which resets this
+			setCacheHeader(c)
+		} else {
+			c.Header("Cache-Control", "no-cache")
+		}
+		v2dist.Serve(c, file)
+		return
+	}
+	if cacheable {
+		// a file of another version is missing only until the next update
+		f, err := files.Open(file)
+		if err == nil {
+			_ = f.Close()
+		}
+		cacheable = err == nil
+	}
+	if cacheable {
+		setCacheHeader(c)
+	} else {
+		c.Header("Cache-Control", "no-cache")
+	}
+	c.FileFromFS(file, files)
+}
+
+func setCacheHeader(c *core.Context) {
+	maxAge := econf.GetInt("server.http.maxAge")
+	if maxAge == 0 {
+		maxAge = 31536000
+	}
+	c.Header("Cache-Control", fmt.Sprintf("public, max-age=%d", maxAge))
 }
 
 func isV2Asset(path string) bool {
