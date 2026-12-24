@@ -18,7 +18,7 @@ export async function ExportExcel(
   worksheet.addRows(tddata);
 
   const workbookBuffer = await workbook.xlsx.writeBuffer();
-  openDownloadDialog(
+  downloadFile(
     new Blob([workbookBuffer], {
       type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     }),
@@ -26,7 +26,7 @@ export async function ExportExcel(
   );
 }
 
-const openDownloadDialog = (url: Blob | string, saveName: string) => {
+export const downloadFile = (url: Blob | string, saveName: string) => {
   if (url instanceof Blob) {
     url = URL.createObjectURL(url);
   }

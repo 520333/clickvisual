@@ -86,7 +86,34 @@ async function requestJson<T>(path: string, init: RequestInit): Promise<T> {
   return body.data;
 }
 
+export interface DownloadedFile {
+  blob: Blob;
+  headers: Headers;
+}
+
+// The file on success, errors come back as a JSON envelope
+async function requestFile(path: string, payload: unknown, options?: RequestOptions): Promise<DownloadedFile> {
+  const response = await fetch(buildApiUrl(path), {
+    credentials: "same-origin",
+    headers: {
+      "Content-Type": "application/json"
+    },
+    method: "POST",
+    body: JSON.stringify(payload),
+    signal: options?.signal
+  });
+  if (!response.ok || (response.headers.get("Content-Type") ?? "").includes("application/json")) {
+    const body = (await response.json().catch(() => null)) as ApiEnvelope<unknown> | null;
+    if (body?.code === 302) {
+      redirectToLogin(typeof body.data === "string" ? body.data : undefined);
+    }
+    throw new Error(body?.msg || `request failed (HTTP ${response.status})`);
+  }
+  return { blob: await response.blob(), headers: response.headers };
+}
+
 export const client = {
+  download: requestFile,
   get<T>(path: string, options?: RequestOptions) {
     return requestJson<T>(path, {
       method: "GET",

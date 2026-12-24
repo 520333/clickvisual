@@ -5,6 +5,8 @@ import {
   getQueryAnalysisFields,
   getQueryAutocomplete,
   getQueryCharts,
+  exportQueryLogs,
+  exportQueryV2,
   getQueryLogs,
   listQueryFilters,
   listQuerySourceInstances,
@@ -13,6 +15,8 @@ import {
 import type {
   QueryAnalysisFieldsResponse,
   QueryAutocompleteResponse,
+  QueryExportFormat,
+  QueryExportResult,
   QueryFilterCondition,
   QueryFilterProfile,
   QueryFilterValueType,
@@ -29,7 +33,6 @@ import type {
 } from "../types/contracts";
 
 const DEFAULT_PAGE_SIZE = 50;
-const DOWNLOAD_LOG_PAGE_SIZE = 200;
 const QUERY_HISTORY_STORAGE_KEY = "clickvisual-v2-query-history";
 const DEFAULT_CONDITION_OPERATOR = "=";
 const GLOBAL_MATCH_FIELD = "All fields";
@@ -1350,7 +1353,7 @@ export function useQueryWorkspace(
     await refreshSavedFilterProfiles();
   }
 
-  async function collectLogsForDownload(limit: number, signal?: AbortSignal) {
+  async function exportLogs(format: QueryExportFormat, signal?: AbortSignal): Promise<QueryExportResult> {
     const effectiveTableId = selectedTableId ?? selectedTableEntry?.id ?? null;
     if (!effectiveTableId) {
       throw new Error("Select an instance, database, and log table first");
@@ -1374,60 +1377,28 @@ export function useQueryWorkspace(
     const structuredConditions = buildStructuredConditions(conditions, analysisFields);
     const shouldUseStructuredRun =
       !legacyV1ShareQueryRef.current && !queryText.trim() && structuredConditions.length > 0;
-    const maxRows = Math.max(1, Math.floor(limit));
-    const collected: Array<Record<string, unknown>> = [];
-    let total = 0;
-    let page = 1;
-    while (collected.length < maxRows) {
-      if (signal?.aborted) {
-        throw new DOMException("Aborted", "AbortError");
-      }
-      const pageSize = Math.min(DOWNLOAD_LOG_PAGE_SIZE, maxRows - collected.length);
-      const requestOptions = { signal };
-      const data = shouldUseStructuredRun
-        ? await runQueryV2(
-            {
-              tid: effectiveTableId,
-              st: timeParams.st,
-              et: timeParams.et,
-              page,
-              pageSize,
-              conditions: structuredConditions,
-              sorts: [],
-              displayFields: []
-            },
-            requestOptions
-          )
-        : await getQueryLogs(
-            effectiveTableId,
-            {
-              ...timeParams,
-              query: legacyV1ShareQueryRef.current || requestQuery,
-              page,
-              pageSize
-            },
-            requestOptions
-          );
-      total = Number(data.count) > 0 ? Number(data.count) : total;
-      const batch = Array.isArray(data.logs) ? data.logs : [];
-      if (batch.length === 0) {
-        break;
-      }
-      collected.push(...batch);
-      if (batch.length < pageSize) {
-        break;
-      }
-      if (total > 0 && collected.length >= total) {
-        break;
-      }
-      page += 1;
+    if (shouldUseStructuredRun) {
+      // the server exports from the first page up to its limit
+      return exportQueryV2(
+        {
+          tid: effectiveTableId,
+          st: timeParams.st,
+          et: timeParams.et,
+          page: 1,
+          pageSize: 0,
+          conditions: structuredConditions,
+          sorts: [],
+          displayFields: [],
+          format
+        },
+        { signal }
+      );
     }
-    const logs = collected.slice(0, maxRows);
-    return {
-      logs,
-      total: total || logs.length,
-      truncated: (total || 0) > logs.length
-    };
+    return exportQueryLogs(
+      effectiveTableId,
+      { ...timeParams, query: legacyV1ShareQueryRef.current || requestQuery, format },
+      { signal }
+    );
   }
 
   function clearQueryHistory() {
@@ -1544,7 +1515,7 @@ export function useQueryWorkspace(
       setConditions([]);
       setActiveConditionId(null);
     },
-    collectLogsForDownload,
+    exportLogs,
     clearQueryHistory,
     saveCurrentQuery,
     deleteSavedFilterProfile,

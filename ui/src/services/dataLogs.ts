@@ -445,6 +445,33 @@ export default {
     );
   },
 
+  // Download logs as a file, errors come back as JSON
+  async exportLogs(
+    tableId: number,
+    data: QueryLogsProps & { format: string }
+  ): Promise<{ blob: Blob; rows: number; total: number }> {
+    const res = await request(
+      process.env.PUBLIC_PATH + `api/v1/tables/${tableId}/logs/export`,
+      {
+        method: "POST",
+        data,
+        responseType: "blob",
+        getResponse: true,
+        skipErrorHandler: true,
+        timeout: 120000,
+      }
+    );
+    const blob: Blob = res.data;
+    if (String(res.headers["content-type"]).includes("application/json")) {
+      throw new Error(JSON.parse(await blob.text()).msg);
+    }
+    return {
+      blob,
+      rows: Number(res.headers["x-export-rows"]),
+      total: Number(res.headers["x-export-total"]),
+    };
+  },
+
   // Get a list of log stores
   async getTableList(did: number) {
     return request<API.Res<TablesResponse[]>>(

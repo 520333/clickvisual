@@ -1,4 +1,4 @@
-import { client, type RequestOptions } from "../../../shared/http/client";
+import { client, type DownloadedFile, type RequestOptions } from "../../../shared/http/client";
 import type {
   AIDraftResponse,
   AILinkAnalyzeInput,
@@ -13,6 +13,8 @@ import type {
   IngestionPublishRequest,
   IngestionPublishResult,
   QueryAIRunRequest,
+  QueryExportFormat,
+  QueryExportResult,
   QueryFilterDeleteResult,
   QueryFieldStatsRequest,
   QueryFieldStatsResponse,
@@ -231,6 +233,29 @@ export async function getQueryLogs(
 ): Promise<QueryLogsResponse> {
   const query = buildQueryString(params);
   return client.get<QueryLogsResponse>(`/api/v1/tables/${tableId}/logs?${query}`, options);
+}
+
+function toExportResult({ blob, headers }: DownloadedFile): QueryExportResult {
+  return {
+    blob,
+    rows: Number(headers.get("X-Export-Rows")),
+    total: Number(headers.get("X-Export-Total"))
+  };
+}
+
+export async function exportQueryLogs(
+  tableId: number,
+  params: QueryLogsParams & { format: QueryExportFormat },
+  options?: RequestOptions
+): Promise<QueryExportResult> {
+  return toExportResult(await client.download(`/api/v1/tables/${tableId}/logs/export`, params, options));
+}
+
+export async function exportQueryV2(
+  payload: QueryRequestV2 & { format: QueryExportFormat },
+  options?: RequestOptions
+): Promise<QueryExportResult> {
+  return toExportResult(await client.download("/api/v2/query/export", payload, options));
 }
 
 export async function getQueryCharts(

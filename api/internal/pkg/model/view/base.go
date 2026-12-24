@@ -73,6 +73,17 @@ type (
 		Interval      int64    `json:"interval"`
 	}
 
+	// ReqLogsExport exports one page, or everything up to the limit without page and pageSize
+	ReqLogsExport struct {
+		ST       int64    `json:"st"`
+		ET       int64    `json:"et"`
+		Query    string   `json:"query"`
+		Filters  []string `json:"filters"`
+		Page     uint32   `json:"page"`
+		PageSize uint32   `json:"pageSize"`
+		Format   string   `json:"format"`
+	}
+
 	RespQuery struct {
 		Limited       uint32                   `json:"limited"`
 		Keys          []*db2.BaseIndex         `json:"keys"`

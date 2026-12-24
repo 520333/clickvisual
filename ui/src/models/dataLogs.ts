@@ -18,6 +18,7 @@ import useLogOptions from "@/models/datalogs/useLogOptions";
 import useLogPanes from "@/models/datalogs/useLogPanes";
 import useStatisticalCharts from "@/models/datalogs/useStatisticalCharts";
 import api, {
+  QueryLogsProps,
   CollectType,
   DatabaseResponse,
   HighCharts,
@@ -30,6 +31,7 @@ import { currentTimeStamp } from "@/utils/momentUtils";
 import { formatMessage } from "@@/plugin-locale/localeExports";
 import { message } from "antd";
 import axios, { Canceler } from "axios";
+import { logToCopyText } from "@/utils/copyLog";
 import copy from "copy-to-clipboard";
 import dayjs from "dayjs";
 import lodash from "lodash";
@@ -112,6 +114,8 @@ const DataLogsModel = () => {
   // 用于关闭无效请求
   const cancelTokenHighChartsRef = useRef<Canceler | null>(null);
   const cancelTokenLogsRef = useRef<Canceler | null>(null);
+  // 每个日志库最近一次查询的条件，导出时使用，保证与页面上的日志一致
+  const lastLogsQueryRef = useRef<Record<number, QueryLogsProps>>({});
   const CancelToken = axios.CancelToken;
 
   // 最近一次正在加载的tid
@@ -368,15 +372,8 @@ const DataLogsModel = () => {
   };
 
   const onCopyRawLogDetails = (log: any) => {
-    if (log) {
-      if (typeof log === "object") {
-        if (log._raw_log_ && typeof log._raw_log_ === "string") {
-          log._raw_log_ = JSON.parse(log._raw_log_)
-        }
-        copy(JSON.stringify(log, null, 2))
-      } else {
-        copy(JSON.stringify(JSON.parse(log), null, 2))
-      }
+    const text = logToCopyText(log);
+    if (text && copy(text)) {
       message.success(formatMessage({ id: "log.item.copy.success" }));
     } else {
       message.error(formatMessage({ id: "log.item.copy.failed" }));
@@ -590,10 +587,16 @@ const DataLogsModel = () => {
       }
     }
 
+    const payload = logsAndHighChartsPayload(
+      extra?.reqParams,
+      filters,
+      histogramChecked
+    );
+    lastLogsQueryRef.current[id] = payload;
     if (!!extra?.isPaging || !!extra?.isOnlyLog || !histogramChecked) {
       const logsRes = await getLogs.run(
         id,
-        logsAndHighChartsPayload(extra?.reqParams, filters, histogramChecked),
+        payload,
         new CancelToken(function executor(c) {
           cancelTokenLogsRef.current = c;
         })
@@ -608,14 +611,14 @@ const DataLogsModel = () => {
       const [logsRes, highChartsRes] = await Promise.all([
         getLogs.run(
           id,
-          logsAndHighChartsPayload(extra?.reqParams, filters, histogramChecked),
+          payload,
           new CancelToken(function executor(c) {
             cancelTokenLogsRef.current = c;
           })
         ),
         getHighCharts.run(
           id,
-          logsAndHighChartsPayload(extra?.reqParams, filters, histogramChecked),
+          payload,
           new CancelToken(function executor(c) {
             cancelTokenHighChartsRef.current = c;
           })
@@ -629,6 +632,26 @@ const DataLogsModel = () => {
       }
     }
     return;
+  };
+
+  const doExportLogs = async (
+    id: number,
+    format: string,
+    isCurrentPage: boolean
+  ) => {
+    const query = lastLogsQueryRef.current[id];
+    if (!query) {
+      throw new Error(formatMessage({ id: "log.export.noQuery" }));
+    }
+    const { st, et, query: kw, filters, page, pageSize: size } = query;
+    return api.exportLogs(id, {
+      st,
+      et,
+      query: kw,
+      filters,
+      format,
+      ...(isCurrentPage ? { page, pageSize: size } : {}),
+    });
   };
 
   const handleHistoricalRecord = (currentTid: number, params?: QueryParams) => {
@@ -856,6 +879,7 @@ const DataLogsModel = () => {
     logQueryHistoricalList,
 
     // doGetLogs,
+    doExportLogs,
     doGetHighCharts,
     doGetLogsAndHighCharts,
     // doGetLogLibraryList,

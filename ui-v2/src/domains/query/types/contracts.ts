@@ -71,6 +71,14 @@ export interface QueryLogsParams {
   pageSize?: number;
 }
 
+export type QueryExportFormat = "log" | "xlsx" | "jsonl";
+
+export interface QueryExportResult {
+  blob: Blob;
+  rows: number;
+  total: number;
+}
+
 export interface QueryHistogramBucket {
   count: number;
   from: number;

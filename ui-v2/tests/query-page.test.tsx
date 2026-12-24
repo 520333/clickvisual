@@ -2889,7 +2889,7 @@ describe("query page", () => {
     expect(screen.queryByRole("menuitem", { name: "Top values" })).not.toBeInTheDocument();
   });
 
-  it("downloads the current query logs as json", async () => {
+  it("downloads the current query logs in the chosen format", async () => {
     let downloadedBlob: Blob | null = null;
     Object.defineProperty(URL, "createObjectURL", {
       configurable: true,
@@ -2904,7 +2904,25 @@ describe("query page", () => {
       writable: true,
       value: () => undefined
     });
-    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => undefined);
+    const fileNames: string[] = [];
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+      fileNames.push(this.download);
+    });
+    const defaultFetch = window.fetch;
+    const exports: Array<{ path: string; body: any }> = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = new URL(typeof input === "string" ? input : input.toString(), "http://localhost");
+        if (url.pathname.endsWith("/export")) {
+          exports.push({ path: url.pathname, body: JSON.parse(String(init?.body)) });
+          return new Response("exported lines", {
+            headers: { "Content-Type": "text/plain", "X-Export-Rows": "10000", "X-Export-Total": "12345" }
+          });
+        }
+        return defaultFetch(input, init);
+      })
+    );
 
     render(
       <TimeRangeProvider>
@@ -2916,22 +2934,13 @@ describe("query page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Run" }));
     expect(await findFirstByText("timeout")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Download logs" }));
-    await waitFor(() => {
-      expect(downloadedBlob).toBeTruthy();
-    });
-    const text = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result ?? ""));
-      reader.onerror = () => reject(reader.error);
-      reader.readAsText(downloadedBlob as Blob);
-    });
-    if (text.trim().startsWith("[")) {
-      expect(text).toContain("timeout");
-      expect(text).toContain("trace-9527");
-    } else {
-      expect((downloadedBlob as Blob).size).toBeGreaterThan(20);
-    }
-    expect(await screen.findByText("Downloaded 1 logs")).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Log file (.log)" }));
+    expect(await screen.findByText("Downloaded the latest 10,000 of 12,345 hits (export limit)")).toBeInTheDocument();
+    expect(downloadedBlob).toBeTruthy();
+    expect(fileNames).toEqual([expect.stringMatching(/\.log$/)]);
+    expect(exports).toHaveLength(1);
+    expect(exports[0].path).toMatch(/\/api\/(v1\/tables\/9527\/logs|v2\/query)\/export$/);
+    expect(exports[0].body).toMatchObject({ format: "log", st: expect.any(Number), et: expect.any(Number) });
   });
 
   it("shows and cancels slow top values inside the fields panel", async () => {

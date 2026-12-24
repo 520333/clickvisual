@@ -45,6 +45,7 @@ import {
   useQueryWorkspace
 } from "../hooks/useQueryWorkspace";
 import type {
+  QueryExportFormat,
   QueryFieldStatsResponse,
   QueryFieldRef,
   QueryFilterCondition,
@@ -245,7 +246,11 @@ const LEGACY_GLOBAL_MATCH_FIELD = "全局匹配";
 const GLOBAL_MATCH_COLUMN = "_raw_log_";
 const GLOBAL_MATCH_DISPLAY_LABEL = GLOBAL_MATCH_COLUMN;
 const QUERY_PAGE_SIZE_OPTIONS = [50, 100, 200] as const;
-const DOWNLOAD_LOG_ROW_LIMIT = 10000;
+const EXPORT_FORMATS: Array<{ format: QueryExportFormat; label: string }> = [
+  { format: "log", label: "Log file (.log)" },
+  { format: "xlsx", label: "Excel (.xlsx)" },
+  { format: "jsonl", label: "JSON, one log per line (.jsonl)" }
+];
 const RESULT_TABLE_TOGGLE_COLUMN_WIDTH = 34;
 const QUERY_OVERSCROLL_GUARD_CLASS = "cv-query-overscroll-guard";
 const QUERY_HORIZONTAL_WHEEL_THRESHOLD = 4;
@@ -2737,10 +2742,6 @@ function formatLogJsonPreview(row: NormalizedLogRow) {
   return JSON.stringify(sanitizeLogJsonObject(row.parsed), null, 2);
 }
 
-function formatDownloadedLogs(rows: Array<Record<string, unknown>>) {
-  return JSON.stringify(rows.map((row) => sanitizeLogJsonObject(row)));
-}
-
 function downloadBlobFile(filename: string, blob: Blob) {
   const objectUrl = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -2751,22 +2752,6 @@ function downloadBlobFile(filename: string, blob: Blob) {
   link.click();
   link.remove();
   window.setTimeout(() => URL.revokeObjectURL(objectUrl), 4000);
-}
-
-async function compressJsonDownload(json: string): Promise<{ blob: Blob; extension: string }> {
-  const jsonBlob = new Blob([json], { type: "application/json;charset=utf-8" });
-  if (typeof CompressionStream !== "function") {
-    return { blob: jsonBlob, extension: ".json" };
-  }
-  try {
-    const compressed = await new Response(jsonBlob.stream().pipeThrough(new CompressionStream("gzip"))).blob();
-    return {
-      blob: new Blob([compressed], { type: "application/gzip" }),
-      extension: ".json.gz"
-    };
-  } catch {
-    return { blob: jsonBlob, extension: ".json" };
-  }
 }
 
 function canCreateConditionFromDetailValue(field: string, value: unknown) {
@@ -3701,6 +3686,7 @@ export default function QueryPage({ shareMode = false }: { shareMode?: boolean }
   const [feedbackMessage, setFeedbackMessage] = useState("");
   const [shareLoading, setShareLoading] = useState(false);
   const [downloadLogsLoading, setDownloadLogsLoading] = useState(false);
+  const [downloadMenuOpen, setDownloadMenuOpen] = useState(false);
   const downloadLogsAbortRef = useRef<AbortController | null>(null);
   const [fieldCatalogOpen, setFieldCatalogOpen] = useState(false);
   const [fieldCatalogSearch, setFieldCatalogSearch] = useState("");
@@ -4840,7 +4826,8 @@ export default function QueryPage({ shareMode = false }: { shareMode?: boolean }
     setFeedbackMessage(copied ? "Log copied" : "Copy log failed");
   }
 
-  async function downloadCurrentLogs() {
+  async function downloadCurrentLogs(format: QueryExportFormat) {
+    setDownloadMenuOpen(false);
     if (downloadLogsLoading) {
       return;
     }
@@ -4849,22 +4836,21 @@ export default function QueryPage({ shareMode = false }: { shareMode?: boolean }
     downloadLogsAbortRef.current = abortController;
     setDownloadLogsLoading(true);
     try {
-      const result = await workspace.collectLogsForDownload(DOWNLOAD_LOG_ROW_LIMIT, abortController.signal);
+      const result = await workspace.exportLogs(format, abortController.signal);
       if (abortController.signal.aborted) {
         return;
       }
-      if (result.logs.length === 0) {
+      if (result.rows === 0) {
         setFeedbackMessage("No logs to download");
         return;
       }
       const stamp = moment().format("YYYYMMDD-HHmmss");
       const source = [workspace.selectedDatabase, workspace.selectedTable].filter(Boolean).join("_") || "logs";
-      const packed = await compressJsonDownload(formatDownloadedLogs(result.logs));
-      downloadBlobFile(`${source}_${stamp}${packed.extension}`, packed.blob);
+      downloadBlobFile(`${source}_${stamp}.${format}`, result.blob);
       setFeedbackMessage(
-        result.truncated
-          ? `Downloaded ${formatCount(result.logs.length)} of ${formatCount(result.total)} hits (export limit)`
-          : `Downloaded ${formatCount(result.logs.length)} logs`
+        result.total > result.rows
+          ? `Downloaded the latest ${formatCount(result.rows)} of ${formatCount(result.total)} hits (export limit)`
+          : `Downloaded ${formatCount(result.rows)} logs`
       );
     } catch (error) {
       if (error instanceof Error && error.name === "AbortError") {
@@ -7488,23 +7474,47 @@ export default function QueryPage({ shareMode = false }: { shareMode?: boolean }
   const resultTotalDisplayCount = hasResultKnownTotal ? resultTotalCount : resultLoadedCount;
   const resultCountControl =
     resultLoadedCount > 0 ? (
-      <button
-        type="button"
-        className="cv-query-result-bar__summary cv-query-result-bar__download"
-        onClick={() => {
-          void downloadCurrentLogs();
-        }}
-        disabled={downloadLogsLoading}
-        aria-label="Download logs"
-        title={`Download matching logs (up to ${formatCount(DOWNLOAD_LOG_ROW_LIMIT)})`}
+      <EuiPopover
+        anchorPosition="downLeft"
+        isOpen={downloadMenuOpen}
+        closePopover={() => setDownloadMenuOpen(false)}
+        panelPaddingSize="none"
+        button={
+          <button
+            type="button"
+            className="cv-query-result-bar__summary cv-query-result-bar__download"
+            onClick={() => setDownloadMenuOpen((open) => !open)}
+            disabled={downloadLogsLoading}
+            aria-label="Download logs"
+            aria-haspopup="menu"
+            aria-expanded={downloadMenuOpen}
+            title="Download matching logs (up to 10,000)"
+          >
+            {downloadLogsLoading ? (
+              <span className="cv-query-result-action__spinner cv-query-result-action__spinner--active" aria-hidden="true" />
+            ) : (
+              <EuiIcon type="download" size="s" aria-hidden="true" />
+            )}
+            <span>Total {formatCount(resultTotalDisplayCount)}</span>
+          </button>
+        }
       >
-        {downloadLogsLoading ? (
-          <span className="cv-query-result-action__spinner cv-query-result-action__spinner--active" aria-hidden="true" />
-        ) : (
-          <EuiIcon type="download" size="s" aria-hidden="true" />
-        )}
-        <span>Total {formatCount(resultTotalDisplayCount)}</span>
-      </button>
+        <div className="cv-query-time-live-interval-menu" role="menu" aria-label="Download format">
+          {EXPORT_FORMATS.map((item) => (
+            <button
+              key={item.format}
+              type="button"
+              role="menuitem"
+              className="cv-query-time-live-interval-option"
+              onClick={() => {
+                void downloadCurrentLogs(item.format);
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      </EuiPopover>
     ) : (
       <span className="cv-query-result-bar__summary">No data</span>
     );

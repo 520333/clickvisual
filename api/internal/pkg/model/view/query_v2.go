@@ -71,6 +71,11 @@ type QueryRequestV2 struct {
 	DisplayFields []string           `json:"displayFields" form:"displayFields"`
 }
 
+type QueryExportRequest struct {
+	QueryRequestV2
+	Format string `json:"format" form:"format"`
+}
+
 type QueryFieldStatsRequest struct {
 	QueryRequestV2
 	Field QueryFieldRef `json:"field" form:"field"`
