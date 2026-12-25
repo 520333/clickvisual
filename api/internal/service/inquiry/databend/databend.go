@@ -738,7 +738,8 @@ func (c *Databend) Prepare(res view2.ReqQuery, table *db2.BaseTable, isFilter bo
 	if res.PageSize <= 0 {
 		res.PageSize = 20
 	}
-	if res.Query == "" {
+	// a query of only spaces or line breaks would end up as "AND ( )"
+	if strings.TrimSpace(res.Query) == "" {
 		res.Query = defaultDatabendCondition
 	}
 	if res.ET == res.ST && res.ST != 0 {

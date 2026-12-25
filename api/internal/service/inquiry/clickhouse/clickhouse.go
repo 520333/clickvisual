@@ -364,7 +364,8 @@ func (c *ClickHouseX) Prepare(res view.ReqQuery, table *db.BaseTable, isRegroup 
 	if res.PageSize <= 0 {
 		res.PageSize = 20
 	}
-	if res.Query == "" {
+	// a query of only spaces or line breaks would end up as "AND ( )"
+	if strings.TrimSpace(res.Query) == "" {
 		res.Query = defaultCondition
 	}
 	if res.ET == res.ST && res.ST != 0 {

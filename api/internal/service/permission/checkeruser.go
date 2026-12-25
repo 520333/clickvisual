@@ -112,6 +112,11 @@ func getCasbinItemsFromReqPermission(reqPms *view.ReqPermission) (casbinItemsFro
 	if reqAct == "" {
 		reqAct = "*"
 	}
+	// no domain means any domain, that is not an error
+	if reqPms.DomainType == "" && reqPms.DomainId == "" {
+		resp.ReqSub, resp.ReqObj, resp.ReqAct, resp.ReqDom = reqSub, reqObj, reqAct, "*"
+		return resp, nil
+	}
 	reqDom, err := pmsplugin.Assemble2CasbinStr(reqPms.DomainType, reqPms.DomainId)
 	if err != nil {
 		elog.Error("pms", elog.Any("step", "Assemble2CasbinStr"), elog.Any("error", err.Error()))
